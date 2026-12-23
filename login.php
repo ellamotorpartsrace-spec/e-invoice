@@ -14,7 +14,7 @@ if (isEinvLoggedIn()) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sign In — ELLA MOTOR PARTS | BIR E-Invoice Portal</title>
+    <title>Sign In — ELLA MOTOR PARTS</title>
     
     <!-- Favicon -->
     <link rel="icon" type="image/png" href="<?= BASE_URL ?>assets/img/logo-mark.png?v=<?= file_exists(__DIR__ . '/assets/img/logo-mark.png') ? filemtime(__DIR__ . '/assets/img/logo-mark.png') : '2.0' ?>">
@@ -42,19 +42,19 @@ if (isEinvLoggedIn()) {
             --btn-racing-red: linear-gradient(180deg, #ed3524 0%, #db2212 100%);
         }
 
-        /* ── Light Mode (Default) ── */
+        /* ── Light Mode (Default — Soft Gray, Low Glare) ── */
         [data-theme="light"] {
-            --bg-page: #f8fafc;
-            --bg-grid-color: rgba(148, 163, 184, 0.13);
+            --bg-page: #eaedf2;
+            --bg-grid-color: rgba(148, 163, 184, 0.16);
             --bg-glow: none;
             
-            --bg-card: #ffffff;
-            --card-border: rgba(226, 232, 240, 0.85);
-            --card-shadow: 0 22px 45px -12px rgba(15, 23, 42, 0.07), 0 4px 16px -2px rgba(15, 23, 42, 0.03);
+            --bg-card: #f5f6f8;
+            --card-border: rgba(203, 213, 225, 0.85);
+            --card-shadow: 0 22px 45px -12px rgba(15, 23, 42, 0.08), 0 4px 16px -2px rgba(15, 23, 42, 0.04);
             
-            --text-title: #0f172a;
+            --text-title: #1e293b;
             --text-label: #334155;
-            --text-muted: #94a3b8;
+            --text-muted: #64748b;
             --text-footer-main: #475569;
             --text-footer-bold: #1e293b;
             
@@ -62,11 +62,11 @@ if (isEinvLoggedIn()) {
             --badge-border: #fee2e2;
             --badge-text: #e11d2a;
             
-            --input-bg: #f8fafc;
-            --input-border: #e2e8f0;
-            --input-border-hover: #cbd5e1;
-            --input-text: #0f172a;
-            --input-focus-bg: #ffffff;
+            --input-bg: #eef1f5;
+            --input-border: #d5dce6;
+            --input-border-hover: #b8c2d1;
+            --input-text: #1e293b;
+            --input-focus-bg: #f8f9fb;
             --input-focus-border: #ff705a;
             --input-focus-ring: rgba(255, 112, 90, 0.2);
             --input-icon: #94a3b8;
@@ -93,20 +93,20 @@ if (isEinvLoggedIn()) {
             --card-border: rgba(255, 255, 255, 0.08);
             --card-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.75), 0 0 1px 1px rgba(255, 255, 255, 0.05) inset;
             
-            --text-title: #ffffff;
-            --text-label: #cbd5e1;
-            --text-muted: #64748b;
-            --text-footer-main: #64748b;
+            --text-title: #dfe5ee;
+            --text-label: #aeb8c7;
+            --text-muted: #7b879c;
+            --text-footer-main: #7b879c;
             --text-footer-bold: #cbd5e1;
             
             --badge-bg: rgba(225, 29, 42, 0.14);
             --badge-border: rgba(225, 29, 42, 0.28);
             --badge-text: #fca5a5;
             
-            --input-bg: #191d2c;
-            --input-border: rgba(255, 255, 255, 0.1);
-            --input-border-hover: rgba(255, 255, 255, 0.18);
-            --input-text: #ffffff;
+            --input-bg: #161b28;
+            --input-border: rgba(255, 255, 255, 0.12);
+            --input-border-hover: rgba(255, 255, 255, 0.2);
+            --input-text: #dfe5ee;
             --input-focus-bg: #191d2c;
             --input-focus-border: #ff705a;
             --input-focus-ring: rgba(255, 112, 90, 0.25);
@@ -512,12 +512,13 @@ if (isEinvLoggedIn()) {
 
     // Theme Management (Light / Dark)
     function initTheme() {
-        const savedTheme = localStorage.getItem('einv_login_theme') || 'light';
+        const savedTheme = localStorage.getItem('einv_theme') || localStorage.getItem('einv_login_theme') || 'light';
         applyTheme(savedTheme);
     }
 
     function applyTheme(theme) {
         document.documentElement.setAttribute('data-theme', theme);
+        localStorage.setItem('einv_theme', theme);
         localStorage.setItem('einv_login_theme', theme);
         
         const btn = document.getElementById('themeToggleBtn');

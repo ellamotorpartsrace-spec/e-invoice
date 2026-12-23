@@ -2,6 +2,10 @@
 // api/parse_excel.php
 // Multi-Platform Parser for Shopee, Lazada, and TikTok Shop Orders (.xlsx)
 
+ini_set('display_errors', '0');
+set_time_limit(0);
+ini_set('memory_limit', '512M');
+
 header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/database.php';
@@ -51,17 +55,16 @@ try {
     $conn = $db->getConnection();
     $settings = getEinvSettings($conn);
 
-    // Cross-check existing invoices
-    $orderSns = array_column($orders, 'order_sn');
-    $placeholders = implode(',', array_fill(0, count($orderSns), '?'));
-    
-    $stmt = $conn->prepare("SELECT order_sn, invoice_number, pdf_filename, status FROM einv_invoices WHERE order_sn IN ($placeholders)");
-    $stmt->execute($orderSns);
-    $existing = $stmt->fetchAll();
-
+    // Cross-check existing invoices in chunks of 500 to avoid bind/packet limits on huge files
+    $orderSns = array_values(array_unique(array_column($orders, 'order_sn')));
     $existingMap = [];
-    foreach ($existing as $ex) {
-        $existingMap[$ex['order_sn']] = $ex;
+    foreach (array_chunk($orderSns, 500) as $chunkSns) {
+        $placeholders = implode(',', array_fill(0, count($chunkSns), '?'));
+        $stmt = $conn->prepare("SELECT order_sn, invoice_number, pdf_filename, status FROM einv_invoices WHERE order_sn IN ($placeholders)");
+        $stmt->execute($chunkSns);
+        foreach ($stmt->fetchAll() as $ex) {
+            $existingMap[$ex['order_sn']] = $ex;
+        }
     }
 
     // Determine platform-specific invoice number prefix

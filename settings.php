@@ -1,51 +1,78 @@
 <?php
-// settings.php — Modern Store & BIR Tax Configuration
-$pageTitle = 'Tax Profile & System Settings';
+// settings.php — Modern Store, Permits, EIS Gateway, E-Signature & Account Settings
+$pageTitle = 'Settings';
 require_once __DIR__ . '/includes/header.php';
 
 $db = new Database();
 $conn = $db->getConnection();
 $settings = getEinvSettings($conn);
+$sigExists = file_exists(__DIR__ . '/storage/signatures/store_signature.png');
+$sigUrl = $sigExists ? (BASE_URL . 'storage/signatures/store_signature.png?v=' . time()) : '';
 ?>
 
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
     <div>
-        <div class="d-flex align-items-center gap-2 mb-1">
-            <h2 class="fw-bold mb-0" style="letter-spacing: -0.02em;">Tax Profile & System Settings</h2>
-            <span class="badge bg-secondary-subtle text-secondary px-2 py-1 rounded-pill" style="font-size:0.75rem;">
-                BIR Form 2303
-            </span>
-        </div>
-        <p class="text-secondary small mb-0">Configure your BIR Certificate of Registration details, sequential invoice numbering series, and account security.</p>
+        <h2 class="fw-bold mb-1" style="letter-spacing: -0.02em;">Settings</h2>
+        <p class="text-secondary small mb-0">Manage business profile, invoice prefixes, EIS gateway credentials, e-signature, and password.</p>
     </div>
 </div>
 
-<div class="row g-4">
-    <!-- Left Column: BIR Store Tax Profile -->
-    <div class="col-lg-7">
-        <div class="app-card">
-            <div class="card-header-modern">
-                <div>
-                    <h5 class="fw-bold mb-1 fs-6"><i class="fa-solid fa-building text-danger me-2"></i>BIR Tax & Invoice Header Profile</h5>
-                    <p class="text-secondary small mb-0">These registered details are printed on every official BIR Annex A1 Sales Invoice.</p>
+<!-- Horizontal Segmented Tabs -->
+<div class="mb-4">
+    <div class="platform-tabs flex-wrap" id="settingsTabs">
+        <button type="button" class="platform-tab settings-tab-btn active" data-tab="business" onclick="switchSettingsTab('business')">
+            <i class="fa-solid fa-building"></i>
+            <span>Business &amp; Tax</span>
+        </button>
+        <button type="button" class="platform-tab settings-tab-btn" data-tab="series" onclick="switchSettingsTab('series')">
+            <i class="fa-solid fa-hashtag"></i>
+            <span>Series &amp; Permits</span>
+        </button>
+        <button type="button" class="platform-tab settings-tab-btn" data-tab="template" onclick="switchSettingsTab('template')">
+            <i class="fa-solid fa-file-invoice"></i>
+            <span>Invoice Template</span>
+        </button>
+        <button type="button" class="platform-tab settings-tab-btn" data-tab="eis" onclick="switchSettingsTab('eis')">
+            <i class="fa-solid fa-server"></i>
+            <span>EIS Gateway</span>
+        </button>
+        <button type="button" class="platform-tab settings-tab-btn" data-tab="signature" onclick="switchSettingsTab('signature')">
+            <i class="fa-solid fa-signature"></i>
+            <span>E-Signature</span>
+        </button>
+        <button type="button" class="platform-tab settings-tab-btn" data-tab="account" onclick="switchSettingsTab('account')">
+            <i class="fa-solid fa-key"></i>
+            <span>Account</span>
+        </button>
+    </div>
+</div>
+
+<div>
+    <form id="settingsForm" onsubmit="saveSettings(event)">
+
+            <!-- Tab 1: Business & Tax -->
+            <div class="app-card settings-panel" id="panel-business">
+                <div class="card-header-modern">
+                    <div>
+                        <h5 class="fw-bold mb-1 fs-6"><i class="fa-solid fa-building text-danger me-2"></i>Business &amp; Tax Profile</h5>
+                        <p class="text-secondary small mb-0">Details printed on your Sales Invoices and included in JSON payloads.</p>
+                    </div>
                 </div>
-            </div>
-            <div class="p-4">
-                <form id="settingsForm" onsubmit="saveSettings(event)">
+                <div class="p-4">
                     <div class="row g-3 mb-3">
-                        <div class="col-md-5">
-                            <label class="form-label small fw-bold text-secondary">Registered Business Name (as on BIR 2303)</label>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold text-secondary">Registered Business Name</label>
                             <input type="text" class="form-control" name="store_name" value="<?= htmlspecialchars($settings['store_name'] ?? 'ELLA MOTORPARTS RACE-SPEC') ?>" required>
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-md-6">
                             <label class="form-label small fw-bold text-secondary">VAT Status</label>
                             <select class="form-select" name="vat_status">
                                 <option value="VAT Registered" <?= ($settings['vat_status'] ?? '') === 'VAT Registered' ? 'selected' : '' ?>>VAT Registered (12% VAT)</option>
                                 <option value="Non-VAT Registered" <?= ($settings['vat_status'] ?? '') === 'Non-VAT Registered' ? 'selected' : '' ?>>Non-VAT Registered</option>
                             </select>
                         </div>
-                        <div class="col-md-4">
-                            <label class="form-label small fw-bold text-secondary">BIR Seller Type (Ver. 2.3)</label>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-secondary">Seller Type (EIS v2.3)</label>
                             <select class="form-select" name="seller_type">
                                 <option value="0" <?= ($settings['seller_type'] ?? '0') === '0' ? 'selected' : '' ?>>0 : VAT Registered</option>
                                 <option value="1" <?= ($settings['seller_type'] ?? '') === '1' ? 'selected' : '' ?>>1 : Non-VAT Registered</option>
@@ -54,30 +81,45 @@ $settings = getEinvSettings($conn);
                         </div>
                     </div>
 
+                    <div class="settings-section-divider"></div>
+
                     <div class="row g-3 mb-3">
                         <div class="col-md-4">
-                            <label class="form-label small fw-bold text-secondary">Taxpayer Identification Number (TIN + Branch)</label>
+                            <label class="form-label small fw-bold text-secondary">TIN (with Branch Code)</label>
                             <input type="text" class="form-control font-mono" name="store_tin" value="<?= htmlspecialchars($settings['store_tin'] ?? '123-456-789-00000') ?>" placeholder="123-456-789-00000" required>
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label small fw-bold text-secondary">Store Official Email (for EIS)</label>
+                            <label class="form-label small fw-bold text-secondary">Official Email</label>
                             <input type="email" class="form-control" name="store_email" value="<?= htmlspecialchars($settings['store_email'] ?? 'taxpayer@example.com') ?>" placeholder="taxpayer@example.com" required>
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label small fw-bold text-secondary">Store Contact Number</label>
-                            <input type="text" class="form-control" name="store_contact" value="<?= htmlspecialchars($settings['store_contact'] ?? '(02) 8123-4567 / 0917-000-0000') ?>">
+                            <label class="form-label small fw-bold text-secondary">Contact Number</label>
+                            <input type="text" class="form-control" name="store_contact" value="<?= htmlspecialchars($settings['store_contact'] ?? '(02) 8123-4567') ?>">
                         </div>
                     </div>
 
-                    <div class="mb-3">
+                    <div class="mb-4">
                         <label class="form-label small fw-bold text-secondary">Registered Business Address</label>
-                        <input type="text" class="form-control" name="store_address" value="<?= htmlspecialchars($settings['store_address'] ?? '123 Commercial Ave., Ortigas Center, Pasig City, Metro Manila 1605') ?>" required>
+                        <input type="text" class="form-control" name="store_address" value="<?= htmlspecialchars($settings['store_address'] ?? '') ?>" required>
                     </div>
 
-                    <hr class="my-4 border-secondary-subtle">
+                    <div class="d-flex justify-content-end">
+                        <button type="submit" class="btn btn-enterprise-primary px-4 py-2 rounded-pill fw-bold btn-save-main">
+                            <i class="fa-solid fa-floppy-disk me-2"></i> Save Settings
+                        </button>
+                    </div>
+                </div>
+            </div>
 
-                    <h6 class="fw-bold mb-3 fs-6"><i class="fa-solid fa-stamp text-danger me-2"></i>Invoice Series & Accreditation Footer</h6>
-
+            <!-- Tab 2: Series & Permits -->
+            <div class="app-card settings-panel d-none" id="panel-series">
+                <div class="card-header-modern">
+                    <div>
+                        <h5 class="fw-bold mb-1 fs-6"><i class="fa-solid fa-hashtag text-danger me-2"></i>Invoice Series &amp; Permits</h5>
+                        <p class="text-secondary small mb-0">Channel prefixes and permit numbers printed on invoices.</p>
+                    </div>
+                </div>
+                <div class="p-4">
                     <div class="row g-3 mb-3">
                         <div class="col-md-4">
                             <label class="form-label small fw-bold text-secondary"><i class="fa-solid fa-bag-shopping me-1" style="color: #ee4d2d;"></i>Shopee Prefix</label>
@@ -90,147 +132,417 @@ $settings = getEinvSettings($conn);
                             <div class="form-text" style="font-size:0.72rem;">e.g. SI-LAZ-<?= date('Y') ?>-</div>
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label small fw-bold text-secondary"><i class="fa-brands fa-tiktok text-dark me-1"></i>TikTok Shop Prefix</label>
+                            <label class="form-label small fw-bold text-secondary"><i class="fa-brands fa-tiktok me-1"></i>TikTok Shop Prefix</label>
                             <input type="text" class="form-control font-mono" name="invoice_prefix_tiktok" value="<?= htmlspecialchars($settings['invoice_prefix_tiktok'] ?? 'SI-TT-' . date('Y') . '-') ?>" required>
                             <div class="form-text" style="font-size:0.72rem;">e.g. SI-TT-<?= date('Y') ?>-</div>
                         </div>
                     </div>
 
+                    <div class="settings-section-divider"></div>
+
                     <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-secondary">PTI No. (Permit to Issue e-Invoice)</label>
+                            <input type="text" class="form-control font-mono" name="pti_no" value="<?= htmlspecialchars($settings['pti_no'] ?? '') ?>" placeholder="e.g. PTI-2026-00001">
+                            <div class="form-text" style="font-size:0.72rem;">Separate from CAS PTU / AC under RMC No. 98-2026.</div>
+                        </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-bold text-secondary">Permit to Use / CAS ACN</label>
                             <input type="text" class="form-control font-mono" name="permit_no" value="<?= htmlspecialchars($settings['permit_no'] ?? 'CAS-POS-2026-00001') ?>">
                         </div>
-                        <div class="col-md-6">
-                            <label class="form-label small fw-bold text-secondary">Default / Fallback Prefix</label>
-                            <input type="text" class="form-control font-mono" name="invoice_prefix" value="<?= htmlspecialchars($settings['invoice_prefix'] ?? 'SI-SHP-' . date('Y') . '-') ?>">
-                        </div>
                     </div>
 
                     <div class="row g-3 mb-4">
-                        <div class="col-md-6">
-                            <label class="form-label small fw-bold text-secondary">Authority to Print (ATP) / Accreditation No.</label>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-secondary">ATP / Accreditation No.</label>
                             <input type="text" class="form-control font-mono" name="atp_no" value="<?= htmlspecialchars($settings['atp_no'] ?? '3AU00000000000') ?>">
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-secondary">Fallback Prefix</label>
+                            <input type="text" class="form-control font-mono" name="invoice_prefix" value="<?= htmlspecialchars($settings['invoice_prefix'] ?? 'SI-SHP-' . date('Y') . '-') ?>">
+                        </div>
+                        <div class="col-md-4">
                             <label class="form-label small fw-bold text-secondary">Approved Series Range</label>
-                            <input type="text" class="form-control font-mono" name="approved_series" value="<?= htmlspecialchars($settings['approved_series'] ?? 'SI-SHP-2026-00001 - SI-SHP-2026-99999') ?>">
+                            <input type="text" class="form-control font-mono" name="approved_series" value="<?= htmlspecialchars($settings['approved_series'] ?? '') ?>">
                         </div>
                     </div>
 
-                    <hr class="my-4 border-secondary-subtle">
+                    <div class="d-flex justify-content-end">
+                        <button type="submit" class="btn btn-enterprise-primary px-4 py-2 rounded-pill fw-bold btn-save-main">
+                            <i class="fa-solid fa-floppy-disk me-2"></i> Save Settings
+                        </button>
+                    </div>
+                </div>
+            </div>
 
-                    <!-- BIR EIS Gateway & Sandbox Settings -->
-                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+            <!-- Tab 2.5: Invoice Template -->
+            <div class="app-card settings-panel d-none" id="panel-template">
+                <div class="card-header-modern">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between w-100 gap-2">
                         <div>
-                            <h6 class="fw-bold mb-1 fs-6"><i class="fa-solid fa-server text-danger me-2"></i>BIR EIS Gateway & Sandbox Configuration</h6>
-                            <p class="text-secondary small mb-0">Direct API integration with BIR EIS under Pilot Ver. 2.3 & CAS JSON Format v2.2.</p>
+                            <h5 class="fw-bold mb-1 fs-6"><i class="fa-solid fa-file-invoice text-danger me-2"></i>Invoice PDF Template</h5>
+                            <p class="text-secondary small mb-0">Customize header text, accent colors, optional sections, and footer note on generated PDFs.</p>
                         </div>
-                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1" style="font-size:0.75rem;">
-                            <i class="fa-solid fa-shield-halved me-1"></i>JWS RS256 & AES-256
-                        </span>
+                        <a href="<?= BASE_URL ?>api/preview_sample_pdf.php?platform=Shopee" id="btnPreviewSamplePdf" target="_blank" class="btn btn-sm btn-outline-dark rounded-pill px-3 fw-bold">
+                            <i class="fa-regular fa-file-pdf text-danger me-1"></i> Preview Sample PDF
+                        </a>
+                    </div>
+                </div>
+                <div class="p-4">
+                    <div class="row g-4 align-items-start">
+                        <!-- Template Controls -->
+                        <div class="col-lg-5">
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold text-secondary">Store Tagline</label>
+                                <input type="text" class="form-control" name="store_tagline" id="tplTagline" value="<?= htmlspecialchars($settings['store_tagline'] ?? 'MOTORCYCLE PARTS, ACCESSORIES & RACE-SPEC') ?>" oninput="updateTplPreview()" placeholder="Displayed under business name">
+                            </div>
+
+                            <div class="row g-2 mb-3">
+                                <div class="col-sm-6">
+                                    <label class="form-label small fw-bold text-secondary">Invoice Title</label>
+                                    <input type="text" class="form-control" name="invoice_title" id="tplTitle" value="<?= htmlspecialchars($settings['invoice_title'] ?? 'SALES INVOICE') ?>" oninput="updateTplPreview()">
+                                </div>
+                                <div class="col-sm-6">
+                                    <label class="form-label small fw-bold text-secondary">Invoice Subtitle</label>
+                                    <input type="text" class="form-control" name="invoice_subtitle" id="tplSubtitle" value="<?= htmlspecialchars($settings['invoice_subtitle'] ?? 'ELECTRONIC SALES INVOICE') ?>" oninput="updateTplPreview()">
+                                </div>
+                            </div>
+
+                            <div class="row g-2 mb-3">
+                                <div class="col-sm-8" id="tplAccentCol">
+                                    <label class="form-label small fw-bold text-secondary">Color Accent</label>
+                                    <select class="form-select" name="invoice_accent_mode" id="tplAccentMode" onchange="updateTplPreview()">
+                                        <option value="platform" <?= ($settings['invoice_accent_mode'] ?? 'platform') === 'platform' ? 'selected' : '' ?>>Match Channel Colors</option>
+                                        <option value="brand" <?= ($settings['invoice_accent_mode'] ?? '') === 'brand' ? 'selected' : '' ?>>Ella Brand Crimson</option>
+                                        <option value="custom" <?= ($settings['invoice_accent_mode'] ?? '') === 'custom' ? 'selected' : '' ?>>Custom Color</option>
+                                    </select>
+                                </div>
+                                <div class="col-sm-4" id="tplCustomColorWrap" style="<?= ($settings['invoice_accent_mode'] ?? 'platform') === 'custom' ? '' : 'display:none;' ?>">
+                                    <label class="form-label small fw-bold text-secondary">Pick Color</label>
+                                    <input type="color" class="form-control form-control-color w-100" name="invoice_custom_color" id="tplCustomColor" value="<?= htmlspecialchars($settings['invoice_custom_color'] ?? '#e11d2a') ?>" oninput="updateTplPreview()" style="height: 40px;">
+                                </div>
+                                <div class="col-sm-4" id="tplSaleTypeCol">
+                                    <label class="form-label small fw-bold text-secondary">Sale Type</label>
+                                    <select class="form-select" name="invoice_sale_type" id="tplSaleType" onchange="updateTplPreview()">
+                                        <option value="CASH" <?= ($settings['invoice_sale_type'] ?? 'CASH') === 'CASH' ? 'selected' : '' ?>>Cash</option>
+                                        <option value="CHARGE" <?= ($settings['invoice_sale_type'] ?? '') === 'CHARGE' ? 'selected' : '' ?>>Charge</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="rounded-3 border overflow-hidden mb-3" style="border-color: var(--border-color) !important;">
+                                <div class="px-3 py-2 border-bottom small fw-bold text-secondary" style="background: var(--bg-subtle); border-color: var(--border-color) !important;">
+                                    Visible PDF Sections
+                                </div>
+                                <div class="divide-y">
+                                    <label class="d-flex align-items-center justify-content-between px-3 py-2 border-bottom cursor-pointer mb-0" style="border-color: var(--border-subtle) !important;">
+                                        <span class="small">Store Logo in Header</span>
+                                        <input type="hidden" name="invoice_show_logo" value="0">
+                                        <span class="form-check form-switch mb-0">
+                                            <input class="form-check-input" type="checkbox" id="tplShowLogo" name="invoice_show_logo" value="1" <?= ($settings['invoice_show_logo'] ?? '1') === '1' ? 'checked' : '' ?> onchange="updateTplPreview()">
+                                        </span>
+                                    </label>
+                                    <label class="d-flex align-items-center justify-content-between px-3 py-2 border-bottom cursor-pointer mb-0" style="border-color: var(--border-subtle) !important;">
+                                        <span class="small">SC / PWD / Solo Parent ID Box</span>
+                                        <input type="hidden" name="invoice_show_sc_pwd" value="0">
+                                        <span class="form-check form-switch mb-0">
+                                            <input class="form-check-input" type="checkbox" id="tplShowScPwd" name="invoice_show_sc_pwd" value="1" <?= ($settings['invoice_show_sc_pwd'] ?? '1') === '1' ? 'checked' : '' ?> onchange="updateTplPreview()">
+                                        </span>
+                                    </label>
+                                    <label class="d-flex align-items-center justify-content-between px-3 py-2 border-bottom cursor-pointer mb-0" style="border-color: var(--border-subtle) !important;">
+                                        <span class="small">Always Show Withholding Tax (CWT)</span>
+                                        <input type="hidden" name="invoice_show_cwt" value="0">
+                                        <span class="form-check form-switch mb-0">
+                                            <input class="form-check-input" type="checkbox" id="tplShowCwt" name="invoice_show_cwt" value="1" <?= ($settings['invoice_show_cwt'] ?? '1') === '1' ? 'checked' : '' ?> onchange="updateTplPreview()">
+                                        </span>
+                                    </label>
+                                    <label class="d-flex align-items-center justify-content-between px-3 py-2 cursor-pointer mb-0">
+                                        <span class="small">Authorized Signatory Box</span>
+                                        <input type="hidden" name="invoice_show_signature" value="0">
+                                        <span class="form-check form-switch mb-0">
+                                            <input class="form-check-input" type="checkbox" id="tplShowSignature" name="invoice_show_signature" value="1" <?= ($settings['invoice_show_signature'] ?? '1') === '1' ? 'checked' : '' ?> onchange="updateTplPreview()">
+                                        </span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Complete A4 E-Invoice Paper Preview -->
+                        <div class="col-lg-7">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                <span class="small fw-bold text-secondary">Live E-Invoice Paper Preview</span>
+                                <div class="platform-tabs tpl-chan-tabs" role="group" aria-label="Preview Channel">
+                                    <button type="button" class="platform-tab tpl-chan-btn active" data-platform="Shopee" data-chan="Shopee" onclick="setTplChannel('Shopee')">
+                                        <i class="fa-solid fa-bag-shopping"></i>
+                                        <span>Shopee</span>
+                                    </button>
+                                    <button type="button" class="platform-tab tpl-chan-btn" data-platform="Lazada" data-chan="Lazada" onclick="setTplChannel('Lazada')">
+                                        <i class="fa-solid fa-heart"></i>
+                                        <span>Lazada</span>
+                                    </button>
+                                    <button type="button" class="platform-tab tpl-chan-btn" data-platform="TikTok Shop" data-chan="TikTok Shop" onclick="setTplChannel('TikTok Shop')">
+                                        <i class="fa-brands fa-tiktok"></i>
+                                        <span>TikTok</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Complete Paper Sheet -->
+                            <div class="rounded-3 border p-3 p-md-4 shadow-sm" id="tplLiveCard" style="background: #ffffff; color: #1e293b; border-color: #e2e8f0 !important; font-size: 0.68rem; line-height: 1.35;">
+                                <!-- 0. Top Accent Line -->
+                                <div id="tplTopBar" class="mb-3" style="height: 1.5px; background: #ee4d2d; border-radius: 1px;"></div>
+
+                                <!-- 1. Seller & Invoice Header -->
+                                <div class="row g-2 align-items-start mb-2">
+                                    <div class="col-3" id="prevLogoCol">
+                                        <img src="<?= BASE_URL ?>assets/img/logo-horizontal.png?v=<?= file_exists(__DIR__ . '/assets/img/logo-horizontal.png') ? filemtime(__DIR__ . '/assets/img/logo-horizontal.png') : '2.0' ?>" alt="Logo" style="width:100%; max-width:110px; height:auto;">
+                                    </div>
+                                    <div class="col-5" id="prevSellerCol">
+                                        <div class="fw-bold" id="prevStoreName" style="font-size:0.74rem; color:#0f172a;"></div>
+                                        <div class="fw-bold" id="prevTagline" style="font-size:0.6rem; color:#64748b;"></div>
+                                        <div id="prevStoreTin" style="font-size:0.6rem; color:#475569;"></div>
+                                        <div id="prevStoreAddr" style="font-size:0.58rem; color:#475569;"></div>
+                                        <div id="prevStoreContact" style="font-size:0.58rem; color:#475569;"></div>
+                                    </div>
+                                    <div class="col-4 text-end">
+                                        <div class="fw-bold" id="prevTitle" style="font-size:0.95rem; color:#0f172a; line-height:1.05;">SALES INVOICE</div>
+                                        <div class="fw-bold" id="prevSubtitle" style="font-size:0.56rem; color:#64748b; margin-top:2px;">ELECTRONIC SALES INVOICE</div>
+                                        <div class="fw-bold mt-1" id="prevChannelLabel" style="font-size:0.58rem; color:#ee4d2d;">SHOPEE ORDER</div>
+                                        <div class="mt-1 px-2 py-1 rounded font-mono fw-bold text-center" id="prevInvBadge" style="font-size:0.64rem; border:1px solid #cbd5e1; color:#0f172a; background:#f8fafc;">
+                                            Invoice No: EI-SHO-2026-00001
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- 2. Cash/Charge Sales & Date Bar -->
+                                <div class="d-flex justify-content-between align-items-center py-1 mb-2" style="font-size:0.62rem;">
+                                    <div class="d-flex align-items-center gap-3" id="prevSaleTypeWrap">
+                                        <span id="prevCashWrap" class="d-inline-flex align-items-center gap-1"><span id="prevCashCheck" class="d-inline-flex align-items-center justify-content-center border" style="width:12px; height:12px; border-color:#cbd5e1 !important; color:#0f172a; font-size:0.58rem;">✓</span> <strong>CASH SALES</strong></span>
+                                        <span id="prevChargeWrap" class="d-inline-flex align-items-center gap-1" style="color:#64748b;"><span id="prevChargeCheck" class="d-inline-flex align-items-center justify-content-center border" style="width:12px; height:12px; border-color:#cbd5e1 !important; color:#64748b; font-size:0.58rem;">&nbsp;</span> CHARGE SALES</span>
+                                    </div>
+                                    <div>
+                                        <span style="color:#64748b;">Date Issued :</span>
+                                        <strong class="border-bottom pb-0 px-1" style="border-color:#cbd5e1 !important;"><?= date('F d, Y') ?></strong>
+                                    </div>
+                                </div>
+
+                                <!-- 3. Buyer Info Box -->
+                                <div class="rounded border p-2 mb-2" id="prevBuyerBox" style="background:#f8fafc; border-color:#e2e8f0 !important; font-size:0.6rem;">
+                                    <div class="d-flex justify-content-between fw-bold mb-1" style="color:#64748b; font-size:0.55rem;">
+                                        <span>SOLD TO</span>
+                                        <span><span id="prevOrderLabel">SHOPEE ORDER SN:</span> <span style="color:#475569;">261213SAMPLE01</span></span>
+                                    </div>
+                                    <div class="row g-1">
+                                        <div class="col-7">
+                                            <div><span style="color:#64748b;">Registered Name :</span> <strong>JUAN DELA CRUZ</strong></div>
+                                            <div><span style="color:#64748b;">Delivery Address :</span> 123 Sample St., Pasig City, Metro Manila</div>
+                                        </div>
+                                        <div class="col-5 text-end">
+                                            <div><span style="color:#64748b;">TIN :</span> <strong class="font-mono">123-456-789-00000</strong></div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- 4. Line Items Table -->
+                                <div class="rounded border overflow-hidden mb-2" id="prevTableWrap" style="border-color:#e2e8f0 !important; background:#ffffff;">
+                                    <div class="d-flex justify-content-between px-2 py-1 fw-bold text-white" style="background:#1e293b; font-size:0.56rem;">
+                                        <span style="width:7%;">#</span>
+                                        <span style="width:45%;">ITEM DESCRIPTION</span>
+                                        <span style="width:10%; text-align:center;">QTY</span>
+                                        <span style="width:19%; text-align:right;">UNIT PRICE (PHP)</span>
+                                        <span style="width:19%; text-align:right;">AMOUNT (PHP)</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between px-2 py-1 border-bottom" style="border-color:#e2e8f0 !important; font-size:0.6rem;">
+                                        <span style="width:7%;">1</span>
+                                        <span style="width:45%;">Race-Spec Brake Pad Set [Front / Rear]</span>
+                                        <span style="width:10%; text-align:center;">1</span>
+                                        <span style="width:19%; text-align:right;" class="font-mono">1,120.00</span>
+                                        <span style="width:19%; text-align:right;" class="font-mono fw-semibold">1,120.00</span>
+                                    </div>
+                                    <div class="text-center py-2 fst-italic" id="prevClosureText" style="font-size:0.58rem; color:#64748b;">
+                                        - NOTHING FOLLOWS -
+                                    </div>
+                                </div>
+
+                                <!-- 5. Dual Tax Breakdown & Payment Summary -->
+                                <div class="row g-2 mb-2">
+                                    <div class="col-6">
+                                        <div class="rounded border h-100 overflow-hidden" id="prevVatBox" style="background:#ffffff; border-color:#e2e8f0 !important;">
+                                            <div class="px-2 py-1 fw-bold border-bottom" id="prevVatHdr" style="background:#f8fafc; border-color:#e2e8f0 !important; font-size:0.58rem; color:#0f172a;">
+                                                VAT BREAKDOWN
+                                            </div>
+                                            <div class="p-2" style="font-size:0.6rem;">
+                                                <div class="d-flex justify-content-between"><span>VATable Sales</span><span class="font-mono">PHP 1,000.00</span></div>
+                                                <div class="d-flex justify-content-between fw-bold" id="prevVatAmtRow" style="color:#0f172a;"><span>VAT Amount (12%)</span><span class="font-mono">PHP 120.00</span></div>
+                                                <div class="d-flex justify-content-between"><span>Zero-Rated Sales</span><span class="font-mono">0.00</span></div>
+                                                <div class="d-flex justify-content-between"><span>VAT-Exempt Sales</span><span class="font-mono">0.00</span></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-6">
+                                        <div class="rounded border h-100 d-flex flex-column justify-content-between overflow-hidden" id="prevPayBox" style="background:#ffffff; border-color:#e2e8f0 !important;">
+                                            <div>
+                                                <div class="px-2 py-1 fw-bold border-bottom" id="prevPayHdr" style="background:#f8fafc; border-color:#e2e8f0 !important; font-size:0.58rem; color:#0f172a;">
+                                                    PAYMENT &amp; SETTLEMENT SUMMARY
+                                                </div>
+                                                <div class="p-2 pb-1" style="font-size:0.6rem;">
+                                                    <div class="d-flex justify-content-between"><span>Gross Sales</span><span class="font-mono">PHP 1,120.00</span></div>
+                                                    <div class="d-flex justify-content-between"><span>Less: Discounts</span><span class="font-mono">0.00</span></div>
+                                                    <div class="d-flex justify-content-between"><span>Add: Shipping Fee</span><span class="font-mono">0.00</span></div>
+                                                    <div class="d-flex justify-content-between" id="prevCwtRow" style="color:#64748b;"><span>Less: Withholding Tax (CWT)</span><span class="font-mono">0.00</span></div>
+                                                    <div class="d-flex justify-content-between fst-italic" style="color:#64748b;"><span>(12% VAT Included Above)</span><span class="font-mono">PHP 120.00</span></div>
+                                                </div>
+                                            </div>
+                                            <div class="p-1 px-2 text-white fw-bold d-flex justify-content-between" id="prevDueBar" style="background:#0f172a; border-left: 4px solid #ee4d2d; font-size:0.64rem;">
+                                                <span id="prevDueLabel">TOTAL AMOUNT DUE</span>
+                                                <span class="font-mono">PHP 1,120.00</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- 6. SC / PWD / Solo Parent Box -->
+                                <div class="rounded border p-2 mb-2" id="prevScPwdBox" style="background:#ffffff; border-color:#e2e8f0 !important; font-size:0.56rem; color:#475569;">
+                                    <div><strong>SC/PWD/NAAC/MOV/Solo Parent ID No. :</strong> N/A (Standard E-Commerce Transaction) &nbsp;|&nbsp; <strong>Signature:</strong> ____________</div>
+                                    <div class="fst-italic mt-1" style="font-size:0.52rem; color:#64748b;">Applicable for qualified Senior Citizen, PWD, or Solo Parent buyers claiming statutory discounts.</div>
+                                </div>
+
+                                <!-- 7. Footer: Permits & Series (Left) | Signature Card (Right) -->
+                                <div class="pt-2 border-top" id="prevFooterWrap" style="border-color:#e2e8f0 !important;">
+                                    <div class="row g-2 align-items-start">
+                                        <div class="col-7" style="font-size:0.56rem; color:#475569; line-height:1.5;">
+                                            <div id="prevPermitLine">PTU / CAS-ACN: CAS-POS-2026-00001</div>
+                                            <div id="prevSeriesLine">SERIES: EI-SHO-2026-00001 - EI-SHO-2026-99999</div>
+                                        </div>
+                                        <div class="col-5" id="prevSigCardWrap">
+                                        <div class="rounded border text-center overflow-hidden" style="background:#ffffff; border-color:#e2e8f0 !important;">
+                                            <div class="py-1 fw-bold border-bottom" id="prevSigHdr" style="background:#f8fafc; border-color:#e2e8f0 !important; color:#475569; font-size:0.52rem;">
+                                                AUTHORIZED REPRESENTATIVE
+                                            </div>
+                                            <div class="p-1" style="min-height: 36px;">
+                                                <img id="prevSigImg" src="<?= $sigUrl ?>" alt="" style="max-height: 24px; width: auto; <?= $sigExists ? '' : 'display:none;' ?>">
+                                                <div class="border-top mt-1 pt-1 fw-bold" id="prevSigName" style="font-size:0.56rem; color:#0f172a; border-color:#cbd5e1 !important;">
+                                                    <?= htmlspecialchars(strtoupper($settings['signatory_name'] ?? 'JUAN DELA CRUZ')) ?>
+                                                </div>
+                                                <div id="prevSigDesig" style="font-size:0.5rem; color:#64748b;">
+                                                    <?= htmlspecialchars($settings['signatory_designation'] ?? 'Authorized Representative') ?>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
-                    <div class="p-3 mb-3 rounded-3" style="background: rgba(2, 132, 199, 0.05); border: 1px solid rgba(2, 132, 199, 0.18);">
-                        <div class="d-flex gap-2">
+                    <div class="d-flex justify-content-end mt-4">
+                        <button type="submit" class="btn btn-enterprise-primary px-4 py-2 rounded-pill fw-bold btn-save-main">
+                            <i class="fa-solid fa-floppy-disk me-2"></i> Save Settings
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 3: EIS Gateway -->
+            <div class="app-card settings-panel d-none" id="panel-eis">
+                <div class="card-header-modern">
+                    <div>
+                        <h5 class="fw-bold mb-1 fs-6"><i class="fa-solid fa-server text-danger me-2"></i>EIS Gateway Configuration</h5>
+                        <p class="text-secondary small mb-0">API credentials and keys for sandbox or production transmission.</p>
+                    </div>
+                </div>
+                <div class="p-4">
+                    <div class="settings-callout mb-4">
+                        <div class="d-flex gap-2 align-items-start small text-secondary">
                             <i class="fa-solid fa-circle-info text-info mt-1"></i>
-                            <div class="small text-secondary">
-                                <strong>BIR Developer Portal Credentials:</strong> Obtain your <strong>User ID, Application ID, Application Secret Key</strong>, and <strong>Digital Signing Key-Pair</strong> from the official EIS Certification Portal (<a href="https://eis-cert.bir.gov.ph" target="_blank" class="fw-bold text-decoration-none">eis-cert.bir.gov.ph</a>).
+                            <div>
+                                Obtain your User ID, Application ID, Secret Key, and Signing Key-Pair from <a href="https://eis-cert.bir.gov.ph" target="_blank" class="fw-semibold text-decoration-none">eis-cert.bir.gov.ph</a>.
                             </div>
                         </div>
                     </div>
 
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
-                            <label class="form-label small fw-bold text-secondary">EIS Gateway Status</label>
+                            <label class="form-label small fw-bold text-secondary">Gateway Status</label>
                             <select class="form-select" name="eis_enabled">
-                                <option value="0" <?= ($settings['eis_enabled'] ?? '0') === '0' ? 'selected' : '' ?>>Disabled (Offline PDF Only)</option>
+                                <option value="0" <?= ($settings['eis_enabled'] ?? '0') === '0' ? 'selected' : '' ?>>Disabled (PDF Only)</option>
                                 <option value="1" <?= ($settings['eis_enabled'] ?? '') === '1' ? 'selected' : '' ?>>Enabled (Direct API Transmission)</option>
                             </select>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label small fw-bold text-secondary">Gateway Environment</label>
-                            <select class="form-select" name="eis_env">
-                                <option value="sandbox" <?= ($settings['eis_env'] ?? 'sandbox') === 'sandbox' ? 'selected' : '' ?>>Sandbox (Testing: eis-cert.bir.gov.ph)</option>
-                                <option value="production" <?= ($settings['eis_env'] ?? '') === 'production' ? 'selected' : '' ?>>Production (Live: eis.bir.gov.ph)</option>
+                            <label class="form-label small fw-bold text-secondary">Environment</label>
+                            <select class="form-select" name="eis_env" id="eisEnvSelect" onchange="toggleProdKeyVisibility()">
+                                <option value="sandbox" <?= ($settings['eis_env'] ?? 'sandbox') === 'sandbox' ? 'selected' : '' ?>>Sandbox (eis-cert.bir.gov.ph)</option>
+                                <option value="production" <?= ($settings['eis_env'] ?? '') === 'production' ? 'selected' : '' ?>>Production (eis.bir.gov.ph)</option>
                             </select>
                         </div>
                     </div>
 
                     <div class="row g-3 mb-3">
                         <div class="col-md-4">
-                            <label class="form-label small fw-bold text-secondary">EIS Cert No. (Accreditation ID)</label>
-                            <input type="text" class="form-control font-mono" name="eis_accreditation_id" value="<?= htmlspecialchars($settings['eis_accreditation_id'] ?? '20146IT4') ?>" placeholder="e.g. 20146IT4" required>
-                            <div class="form-text" style="font-size:0.72rem;">8-digit number/code (20 for CAS)</div>
+                            <label class="form-label small fw-bold text-secondary">Accreditation ID</label>
+                            <input type="text" class="form-control font-mono" name="eis_accreditation_id" value="<?= htmlspecialchars($settings['eis_accreditation_id'] ?? '20146IT4') ?>" placeholder="20146IT4" required>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-bold text-secondary">EIS Portal User ID</label>
-                            <input type="text" class="form-control font-mono" name="eis_user_id" value="<?= htmlspecialchars($settings['eis_user_id'] ?? '') ?>" placeholder="e.g. BIRuser">
-                            <div class="form-text" style="font-size:0.72rem;">User ID on eis-cert portal</div>
+                            <input type="text" class="form-control font-mono" name="eis_user_id" value="<?= htmlspecialchars($settings['eis_user_id'] ?? '') ?>" placeholder="User ID">
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-bold text-secondary">EIS Portal Password</label>
                             <input type="password" class="form-control font-mono" name="eis_password" value="<?= htmlspecialchars($settings['eis_password'] ?? '') ?>" placeholder="••••••••">
-                            <div class="form-text" style="font-size:0.72rem;">Encrypted via BIR RSA Key</div>
                         </div>
                     </div>
 
                     <div class="row g-3 mb-3">
-                        <div class="col-md-6">
-                            <label class="form-label small fw-bold text-secondary">EIS Registered Application ID</label>
-                            <input type="text" class="form-control font-mono" name="eis_application_id" value="<?= htmlspecialchars($settings['eis_application_id'] ?? '') ?>" placeholder="e.g. 60xLDIL1">
-                            <div class="form-text" style="font-size:0.72rem;">Application ID from developer portal</div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-secondary">Application ID</label>
+                            <input type="text" class="form-control font-mono" name="eis_application_id" value="<?= htmlspecialchars($settings['eis_application_id'] ?? '') ?>" placeholder="App ID">
                         </div>
-                        <div class="col-md-6">
-                            <label class="form-label small fw-bold text-secondary">Application Secret Key (for HMAC)</label>
-                            <input type="password" class="form-control font-mono" name="eis_application_secret" value="<?= htmlspecialchars($settings['eis_application_secret'] ?? '') ?>" placeholder="••••••••••••••••">
-                            <div class="form-text" style="font-size:0.72rem;">Used for HMAC-SHA256 signature</div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-secondary">Application Secret Key</label>
+                            <input type="password" class="form-control font-mono" name="eis_application_secret" value="<?= htmlspecialchars($settings['eis_application_secret'] ?? '') ?>" placeholder="••••••••">
                         </div>
-                    </div>
-
-                    <div class="row g-3 mb-3">
-                        <div class="col-md-12">
-                            <label class="form-label small fw-bold text-secondary">Digital Signing Key-Pair ID (`kid`)</label>
-                            <input type="text" class="form-control font-mono" name="eis_jws_key_id" value="<?= htmlspecialchars($settings['eis_jws_key_id'] ?? '6VdQnBkKzC') ?>" placeholder="e.g. 6VdQnBkKzC">
-                            <div class="form-text" style="font-size:0.72rem;">Generated in EIS Certification application settings</div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-secondary">Signing Key ID (<code>kid</code>)</label>
+                            <input type="text" class="form-control font-mono" name="eis_jws_key_id" value="<?= htmlspecialchars($settings['eis_jws_key_id'] ?? '6VdQnBkKzC') ?>">
                         </div>
                     </div>
 
-                    <div class="mb-4">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <label class="form-label small fw-bold text-secondary mb-0">Taxpayer Digital Signing Private Key (RSA PEM for JWS)</label>
-                            <span class="badge bg-secondary-subtle text-secondary font-mono" style="font-size:0.7rem;">Confidential</span>
-                        </div>
-                        <textarea class="form-control font-mono small" name="eis_private_key" rows="4" placeholder="-----BEGIN PRIVATE KEY-----&#10;MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQC...&#10;-----END PRIVATE KEY-----" style="font-size:0.78rem;"><?= htmlspecialchars($settings['eis_private_key'] ?? '') ?></textarea>
-                        <div class="form-text" style="font-size:0.72rem;">Used locally by PHP OpenSSL to digitally sign each invoice via JWS RS256 prior to AES encryption.</div>
+                    <div class="settings-section-divider"></div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-secondary">Taxpayer Digital Signing Private Key (RSA PEM)</label>
+                        <textarea class="form-control font-mono small" name="eis_private_key" rows="4" placeholder="-----BEGIN PRIVATE KEY-----&#10;...&#10;-----END PRIVATE KEY-----" style="font-size:0.78rem;"><?= htmlspecialchars($settings['eis_private_key'] ?? '') ?></textarea>
+                        <div class="form-text" style="font-size:0.72rem;">Used locally by PHP OpenSSL to sign each invoice via JWS RS256.</div>
                     </div>
 
-                    <div class="d-flex flex-wrap gap-2">
-                        <button type="submit" class="btn btn-enterprise-primary px-4 py-2 rounded-pill fw-bold" id="btnSaveSettings">
-                            <i class="fa-solid fa-floppy-disk me-2"></i> Save Tax & EIS Settings
-                        </button>
+                    <div class="mb-4" id="prodPublicKeyGroup">
+                        <label class="form-label small fw-bold text-secondary">Production Gateway RSA Public Key (Base64 or PEM)</label>
+                        <textarea class="form-control font-mono small" name="eis_prod_public_key" rows="3" placeholder="Paste BIR Production 2048-bit RSA Public Key here when switching to Production..." style="font-size:0.78rem;"><?= htmlspecialchars($settings['eis_prod_public_key'] ?? '') ?></textarea>
+                        <div class="form-text" style="font-size:0.72rem;">Required when Environment is set to Production. Sandbox uses the built-in sandbox key.</div>
+                    </div>
+
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
                         <button type="button" class="btn btn-outline-dark px-3 py-2 rounded-pill fw-bold" onclick="runBirEisTest()">
-                            <i class="fa-solid fa-vial-circle-check text-danger me-2"></i> Run BIR EIS Sandbox Self-Test
+                            <i class="fa-solid fa-vial-circle-check text-danger me-2"></i> Run EIS Self-Test
+                        </button>
+                        <button type="submit" class="btn btn-enterprise-primary px-4 py-2 rounded-pill fw-bold btn-save-main">
+                            <i class="fa-solid fa-floppy-disk me-2"></i> Save Settings
                         </button>
                     </div>
-                </form>
+                </div>
             </div>
-        </div>
-    </div>
+        </form>
 
-    <!-- Right Column: Security & Cloud Portability -->
-    <div class="col-lg-5">
-        <!-- Authorized Signatory E-Signature Card -->
-        <div class="app-card mb-4" id="signatureCard">
+        <!-- Tab 4: E-Signature -->
+        <div class="app-card settings-panel d-none" id="panel-signature">
             <div class="card-header-modern">
                 <div class="d-flex align-items-center justify-content-between w-100">
                     <div>
                         <h5 class="fw-bold mb-1 fs-6"><i class="fa-solid fa-signature text-danger me-2"></i>Authorized Signatory E-Signature</h5>
-                        <p class="text-secondary small mb-0">Printed on official BIR invoices and certified via JWS.</p>
+                        <p class="text-secondary small mb-0">Printed on generated PDF invoices.</p>
                     </div>
-                    <?php 
-                    $sigExists = file_exists(__DIR__ . '/storage/signatures/store_signature.png');
-                    ?>
                     <span class="badge <?= $sigExists ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-warning-subtle text-warning border border-warning-subtle' ?> rounded-pill" id="sigStatusBadge">
                         <?= $sigExists ? '<i class="fa-solid fa-circle-check me-1"></i>Active' : '<i class="fa-solid fa-pen-nib me-1"></i>Setup Needed' ?>
                     </span>
@@ -238,197 +550,123 @@ $settings = getEinvSettings($conn);
             </div>
             <div class="p-4">
                 <form id="signatureForm" onsubmit="saveSignature(event)">
-                    <div class="row g-3 mb-3">
-                        <div class="col-md-7">
-                            <label class="form-label small fw-bold text-secondary">Signatory Full Name</label>
-                            <input type="text" class="form-control" name="signatory_name" id="sigNameInput" value="<?= htmlspecialchars($settings['signatory_name'] ?? 'JUAN DELA CRUZ') ?>" required oninput="updateSigTextPreview()">
-                        </div>
-                        <div class="col-md-5">
-                            <label class="form-label small fw-bold text-secondary">Designation / Title</label>
-                            <input type="text" class="form-control" name="signatory_designation" id="sigDesigInput" value="<?= htmlspecialchars($settings['signatory_designation'] ?? 'Authorized Representative') ?>" required oninput="updateSigTextPreview()">
-                        </div>
-                    </div>
-
-                    <!-- Current Active Signature Preview Box -->
-                    <div class="mb-3 p-3 rounded-3 border bg-light">
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <span class="small fw-bold text-secondary">Active Signature on Issued Invoices:</span>
-                            <button type="button" class="btn btn-outline-danger btn-xs py-0 px-2 rounded-pill" style="font-size:0.75rem;" onclick="clearActiveSignature()">
-                                <i class="fa-solid fa-trash-can me-1"></i>Clear
-                            </button>
-                        </div>
-                        <div class="text-center p-2 rounded bg-white border" style="min-height: 85px; position: relative;">
-                            <?php 
-                            $sigUrl = $sigExists ? (BASE_URL . 'storage/signatures/store_signature.png?v=' . time()) : '';
-                            ?>
-                            <img id="activeSigImg" src="<?= $sigUrl ?>" alt="Signatory Signature" style="max-height: 60px; width: auto; object-fit: contain; <?= $sigExists ? '' : 'display:none;' ?>">
-                            <div id="noSigPlaceholder" class="text-muted small py-3" style="<?= $sigExists ? 'display:none;' : '' ?>">
-                                <i class="fa-solid fa-pen-nib me-1"></i> No signature registered yet. Draw or upload below.
+                    <div class="row g-4 align-items-stretch">
+                        <!-- Left Column: Signatory Info & Active Preview -->
+                        <div class="col-lg-5 d-flex flex-column justify-content-between">
+                            <div>
+                                <div class="mb-3">
+                                    <label class="form-label small fw-bold text-secondary">Signatory Full Name</label>
+                                    <input type="text" class="form-control" name="signatory_name" id="sigNameInput" value="<?= htmlspecialchars($settings['signatory_name'] ?? 'JUAN DELA CRUZ') ?>" required oninput="updateSigTextPreview()">
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label small fw-bold text-secondary">Designation / Title</label>
+                                    <input type="text" class="form-control" name="signatory_designation" id="sigDesigInput" value="<?= htmlspecialchars($settings['signatory_designation'] ?? 'Authorized Representative') ?>" required oninput="updateSigTextPreview()">
+                                </div>
                             </div>
-                            <div class="mt-1 pt-1 border-top small fw-bold text-dark" id="previewSignatoryText">
-                                <?= htmlspecialchars($settings['signatory_name'] ?? 'JUAN DELA CRUZ') ?> — <span class="text-secondary fw-normal"><?= htmlspecialchars($settings['signatory_designation'] ?? 'Authorized Representative') ?></span>
-                            </div>
-                        </div>
-                    </div>
 
-                    <!-- Mode Switcher Tabs -->
-                    <div class="d-flex gap-2 mb-3">
-                        <button type="button" class="btn btn-sm btn-dark rounded-pill px-3" id="tabDrawBtn" onclick="switchSigMode('draw')">
-                            <i class="fa-solid fa-pen-fancy me-1"></i> Draw on Screen
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" id="tabUploadBtn" onclick="switchSigMode('upload')">
-                            <i class="fa-solid fa-cloud-arrow-up me-1"></i> Upload PNG File
-                        </button>
-                    </div>
-
-                    <!-- Mode 1: Drawing Pad -->
-                    <div id="sigDrawContainer" class="mb-3">
-                        <div class="border rounded-3 bg-white p-2 position-relative shadow-sm" style="touch-action: none;">
-                            <canvas id="sigCanvas" width="460" height="120" style="width:100%; height:120px; cursor:crosshair; background: #fafafa; border-radius: 6px;"></canvas>
-                            <div class="position-absolute bottom-0 start-0 p-2 text-muted" style="font-size:0.7rem; pointer-events:none;">
-                                <i class="fa-solid fa-pencil me-1"></i> Draw signature inside box using mouse or finger
+                            <div class="settings-callout">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <span class="small fw-bold text-secondary">Active Signature Preview</span>
+                                    <button type="button" class="btn btn-outline-danger btn-xs py-0 px-2 rounded-pill" style="font-size:0.75rem;" onclick="clearActiveSignature()">
+                                        <i class="fa-solid fa-trash-can me-1"></i>Clear
+                                    </button>
+                                </div>
+                                <div class="text-center p-3 rounded border" style="background: #eaedf2; min-height: 120px; display: flex; flex-direction: column; justify-content: center;">
+                                    <img id="activeSigImg" src="<?= $sigUrl ?>" alt="Signatory Signature" style="max-height: 70px; width: auto; object-fit: contain; margin: 0 auto; <?= $sigExists ? '' : 'display:none;' ?>">
+                                    <div id="noSigPlaceholder" class="small py-2" style="color: #64748b; <?= $sigExists ? 'display:none;' : '' ?>">
+                                        <i class="fa-solid fa-pen-nib me-1"></i> No signature saved yet.
+                                    </div>
+                                    <div class="mt-2 pt-2 border-top small fw-bold" style="color: #1e293b;" id="previewSignatoryText">
+                                        <?= htmlspecialchars($settings['signatory_name'] ?? 'JUAN DELA CRUZ') ?> — <span style="color: #475569; font-weight: 400;"><?= htmlspecialchars($settings['signatory_designation'] ?? 'Authorized Representative') ?></span>
+                                    </div>
+                                </div>
                             </div>
                         </div>
-                        <div class="d-flex justify-content-between align-items-center mt-2 flex-wrap gap-2">
-                            <div class="d-flex gap-2">
-                                <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" onclick="clearSigPad()">
-                                    <i class="fa-solid fa-eraser me-1"></i> Clear Pad
+
+                        <!-- Right Column: Large Drawing Pad / Upload -->
+                        <div class="col-lg-7 d-flex flex-column justify-content-between">
+                            <div>
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                    <div class="d-flex gap-2">
+                                        <button type="button" class="btn btn-sm btn-dark rounded-pill px-3" id="tabDrawBtn" onclick="switchSigMode('draw')">
+                                            <i class="fa-solid fa-pen-fancy me-1"></i> Draw on Screen
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" id="tabUploadBtn" onclick="switchSigMode('upload')">
+                                            <i class="fa-solid fa-cloud-arrow-up me-1"></i> Upload PNG File
+                                        </button>
+                                    </div>
+                                    <span class="text-muted small" style="font-size:0.74rem;"><i class="fa-solid fa-pencil me-1"></i>Mouse, touch &amp; stylus</span>
+                                </div>
+
+                                <div id="sigDrawContainer" class="mb-3">
+                                    <div class="border rounded-3 p-2 position-relative" style="background: #dfe4ec; touch-action: none;">
+                                        <canvas id="sigCanvas" width="640" height="240" style="width:100%; height:240px; cursor:crosshair; background: #eaedf2; border-radius: 8px; display:block;"></canvas>
+                                    </div>
+                                    <div class="d-flex gap-2 mt-2">
+                                        <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" onclick="clearSigPad()">
+                                            <i class="fa-solid fa-eraser me-1"></i> Clear Pad
+                                        </button>
+                                        <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3" onclick="loadSampleSig()">
+                                            <i class="fa-solid fa-wand-magic-sparkles me-1"></i> Load Demo Signature
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div id="sigUploadContainer" class="mb-3" style="display:none;">
+                                    <div class="settings-callout">
+                                        <label class="form-label small fw-bold text-secondary">Select Signature Image (.png, .jpg, .webp)</label>
+                                        <input type="file" class="form-control" id="sigFileInput" accept="image/png, image/jpeg, image/webp" onchange="handleSigFileUpload(event)">
+                                        <div class="form-text mt-2" style="font-size:0.75rem;">Transparent PNG recommended (max 2MB).</div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <input type="hidden" name="signature_data" id="sigDataHidden">
+                            <input type="hidden" name="clear_signature" id="sigClearHidden" value="0">
+
+                            <div class="d-flex justify-content-end mt-2">
+                                <button type="submit" class="btn btn-enterprise-primary px-4 py-2 rounded-pill fw-bold" id="btnSaveSig">
+                                    <i class="fa-solid fa-floppy-disk me-2"></i> Save E-Signature
                                 </button>
-                                <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3" onclick="loadSampleSig()">
-                                    <i class="fa-solid fa-wand-magic-sparkles me-1"></i> Load Demo Signature
-                                </button>
                             </div>
-                            <span class="text-muted small" style="font-size:0.72rem;"><i class="fa-solid fa-circle-info me-1"></i>Touch & stylus supported</span>
                         </div>
                     </div>
-
-                    <!-- Mode 2: File Upload -->
-                    <div id="sigUploadContainer" class="mb-3" style="display:none;">
-                        <label class="form-label small fw-bold text-secondary">Select Signature File (Transparent PNG recommended)</label>
-                        <input type="file" class="form-control" id="sigFileInput" accept="image/png, image/jpeg, image/webp" onchange="handleSigFileUpload(event)">
-                        <div class="form-text" style="font-size:0.72rem;">Accepts .png, .jpg, or .webp (max 2MB). Transparent background works best.</div>
-                    </div>
-
-                    <input type="hidden" name="signature_data" id="sigDataHidden">
-                    <input type="hidden" name="clear_signature" id="sigClearHidden" value="0">
-
-                    <button type="submit" class="btn btn-enterprise-primary w-100 py-2 rounded-pill fw-bold" id="btnSaveSig">
-                        <i class="fa-solid fa-floppy-disk me-2"></i> Save & Apply E-Signature to Invoices
-                    </button>
                 </form>
             </div>
         </div>
 
-        <!-- BIR EIS Compliance Readiness Card -->
-        <div class="app-card mb-4">
-            <div class="card-header-modern">
-                <div>
-                    <h5 class="fw-bold mb-1 fs-6"><i class="fa-solid fa-shield-halved text-danger me-2"></i>BIR EIS Certification Readiness</h5>
-                    <p class="text-secondary small mb-0">System technical readiness for BIR accreditation audit.</p>
-                </div>
-            </div>
-            <div class="p-4">
-                <div class="d-flex flex-column gap-3 small">
-                    <div class="d-flex align-items-center justify-content-between p-2 rounded bg-light">
-                        <div>
-                            <strong class="d-block text-dark">Document Type 380 Schema</strong>
-                            <span class="text-muted" style="font-size:0.75rem;">UN/CEFACT Commercial Sales Invoice Standard</span>
-                        </div>
-                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill">Ready</span>
-                    </div>
-
-                    <div class="d-flex align-items-center justify-content-between p-2 rounded bg-light">
-                        <div>
-                            <strong class="d-block text-dark">12% VAT Breakdown Engine</strong>
-                            <span class="text-muted" style="font-size:0.75rem;">Strict vatable, VAT, and exempt separation</span>
-                        </div>
-                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill">Compliant</span>
-                    </div>
-
-                    <div class="d-flex align-items-center justify-content-between p-2 rounded bg-light">
-                        <div>
-                            <strong class="d-block text-dark">SHA-256 Digital Digest</strong>
-                            <span class="text-muted" style="font-size:0.75rem;">Tamper-proof cryptographic invoice hashing</span>
-                        </div>
-                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill">Active</span>
-                    </div>
-
-                    <div class="d-flex align-items-center justify-content-between p-2 rounded bg-light">
-                        <div>
-                            <strong class="d-block text-dark">Multi-Marketplace Channel</strong>
-                            <span class="text-muted" style="font-size:0.75rem;">Shopee, Lazada, and TikTok Shop mapped</span>
-                        </div>
-                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill">Universal</span>
-                    </div>
-
-                    <div class="d-flex align-items-center justify-content-between p-2 rounded bg-light">
-                        <div>
-                            <strong class="d-block text-dark">Testing Portal URL</strong>
-                            <span class="text-muted font-mono" style="font-size:0.75rem;">eis-cert.bir.gov.ph</span>
-                        </div>
-                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill">Target</span>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Change Password Card -->
-        <div class="app-card mb-4">
+        <!-- Tab 5: Account -->
+        <div class="app-card settings-panel d-none" id="panel-account">
             <div class="card-header-modern">
                 <div>
                     <h5 class="fw-bold mb-1 fs-6"><i class="fa-solid fa-key text-danger me-2"></i>Change Admin Password</h5>
-                    <p class="text-secondary small mb-0">Update your security credentials for this portal.</p>
+                    <p class="text-secondary small mb-0">Update your sign-in password for this portal.</p>
                 </div>
             </div>
             <div class="p-4">
                 <form id="passwordForm" onsubmit="changePassword(event)">
                     <input type="hidden" name="action" value="password">
-                    
-                    <div class="mb-3">
-                        <label class="form-label small fw-bold text-secondary">Current Password</label>
-                        <input type="password" class="form-control" name="old_password" placeholder="••••••••" required>
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-secondary">Current Password</label>
+                            <input type="password" class="form-control" name="old_password" placeholder="••••••••" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-secondary">New Password</label>
+                            <input type="password" class="form-control" name="new_password" minlength="6" placeholder="At least 6 characters" required>
+                        </div>
                     </div>
-
-                    <div class="mb-4">
-                        <label class="form-label small fw-bold text-secondary">New Password</label>
-                        <input type="password" class="form-control" name="new_password" minlength="6" placeholder="At least 6 characters" required>
+                    <div class="d-flex justify-content-end">
+                        <button type="submit" class="btn btn-enterprise-primary px-4 py-2 rounded-pill fw-bold" id="btnSavePassword">
+                            <i class="fa-solid fa-lock me-2"></i> Update Password
+                        </button>
                     </div>
-
-                    <button type="submit" class="btn btn-outline-danger px-4 py-2 rounded-pill fw-bold w-100" id="btnSavePassword">
-                        <i class="fa-solid fa-lock me-2"></i> Update Password
-                    </button>
                 </form>
             </div>
         </div>
-
-        <!-- Cloud Architecture Information -->
-        <div class="app-card p-4">
-            <div class="d-flex align-items-center gap-2 mb-2">
-                <i class="fa-solid fa-cloud-check text-success fs-5"></i>
-                <h6 class="fw-bold mb-0 fs-6">Hostinger Cloud Deployment</h6>
-            </div>
-            <p class="text-secondary small mb-3">
-                This system is engineered to run 100% standalone on Hostinger cPanel / hPanel or local XAMPP without physical POS network dependencies.
-            </p>
-            <div class="small text-secondary">
-                <div class="d-flex justify-content-between py-2 border-bottom">
-                    <span>Hostinger Ready:</span>
-                    <strong class="text-success"><i class="fa-solid fa-circle-check me-1"></i>Verified</strong>
-                </div>
-                <div class="d-flex justify-content-between py-2 border-bottom">
-                    <span>PHP Compatibility:</span>
-                    <strong>PHP 8.1 / 8.2 / 8.3</strong>
-                </div>
-                <div class="d-flex justify-content-between py-2">
-                    <span>Architecture:</span>
-                    <strong>Zero Composer / Self-Contained</strong>
-                </div>
-            </div>
-        </div>
-    </div>
 </div>
 
-<!-- Modal: BIR EIS Sandbox Certification Self-Test Report -->
+<!-- Modal: EIS Connection & Payload Check -->
 <div class="modal fade" id="birEisTestModal" tabindex="-1" aria-labelledby="birEisTestModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content border-0 shadow-lg" style="border-radius: var(--radius-lg);">
@@ -436,23 +674,17 @@ $settings = getEinvSettings($conn);
                 <div class="d-flex align-items-center gap-2">
                     <i class="fa-solid fa-vial-circle-check text-warning fs-5"></i>
                     <div>
-                        <h6 class="modal-title fw-bold mb-0" id="birEisTestModalLabel">BIR EIS Sandbox Certification Self-Test</h6>
-                        <span class="text-white-50 small" style="font-size: 0.75rem;">Bureau of Internal Revenue RR 8-2022 Technical Compliance Verification</span>
+                        <h6 class="modal-title fw-bold mb-0" id="birEisTestModalLabel">EIS Connection &amp; Payload Check</h6>
+                        <span class="text-white-50 small" style="font-size: 0.75rem;">CAS Schema, JWS Signing, Encryption &amp; Gateway Handshake</span>
                     </div>
                 </div>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body p-4" id="eisModalBody">
-                <!-- Dynamically populated by runBirEisTest() -->
-                <div class="text-center py-5">
-                    <div class="spinner-border text-danger" role="status"></div>
-                    <p class="text-secondary small mt-3 mb-0">Running BIR EIS technical compliance test cases...</p>
-                </div>
-            </div>
+            <div class="modal-body p-4" id="eisModalBody"></div>
             <div class="modal-footer bg-light border-top-0 py-3">
                 <button type="button" class="btn btn-outline-secondary px-4 rounded-pill fw-bold" data-bs-dismiss="modal">Close</button>
                 <button type="button" class="btn btn-dark px-4 rounded-pill fw-bold" onclick="copyEisJsonPayload()" id="btnCopyJson">
-                    <i class="fa-solid fa-copy me-2"></i> Copy BIR JSON Payload
+                    <i class="fa-solid fa-copy me-2"></i> Copy JSON Payload
                 </button>
             </div>
         </div>
@@ -462,48 +694,52 @@ $settings = getEinvSettings($conn);
 <script>
 let lastEisJson = '';
 
+function switchSettingsTab(tab) {
+    $('.settings-tab-btn').removeClass('active');
+    $(`.settings-tab-btn[data-tab="${tab}"]`).addClass('active');
+    $('.settings-panel').addClass('d-none');
+    $(`#panel-${tab}`).removeClass('d-none');
+    if (history.replaceState) {
+        history.replaceState(null, '', '#' + tab);
+    }
+}
+
+function toggleProdKeyVisibility() {
+    const isProd = $('#eisEnvSelect').val() === 'production';
+    const hasVal = Boolean($('textarea[name="eis_prod_public_key"]').val().trim());
+    $('#prodPublicKeyGroup').toggle(isProd || hasVal);
+}
+
 function saveSettings(e) {
     e.preventDefault();
-    const btn = document.getElementById('btnSaveSettings');
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-2"></i> Saving...';
-
-    const fd = new FormData(document.getElementById('settingsForm'));
+    const btns = document.querySelectorAll('.btn-save-main');
+    btns.forEach(b => {
+        b.disabled = true;
+        b.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-2"></i> Saving...';
+    });
 
     fetch(window.BASE_URL + 'api/save_settings.php', {
         method: 'POST',
-        body: fd
+        body: new FormData(document.getElementById('settingsForm'))
     })
     .then(r => r.json())
     .then(data => {
-        btn.disabled = false;
-        btn.innerHTML = '<i class="fa-solid fa-floppy-disk me-2"></i> Save Tax & EIS Settings';
-
+        btns.forEach(b => {
+            b.disabled = false;
+            b.innerHTML = '<i class="fa-solid fa-floppy-disk me-2"></i> Save Settings';
+        });
         if (data.success) {
-            Swal.fire({
-                icon: 'success',
-                title: 'Saved!',
-                text: data.message,
-                confirmButtonColor: '#ee4d2d'
-            });
+            Swal.fire({ icon: 'success', title: 'Saved!', text: data.message, confirmButtonColor: '#e11d2a' });
         } else {
-            Swal.fire({
-                icon: 'error',
-                title: 'Error',
-                text: data.error || 'Failed to save',
-                confirmButtonColor: '#ee4d2d'
-            });
+            Swal.fire({ icon: 'error', title: 'Error', text: data.error || 'Failed to save', confirmButtonColor: '#e11d2a' });
         }
     })
     .catch(err => {
-        btn.disabled = false;
-        btn.innerHTML = '<i class="fa-solid fa-floppy-disk me-2"></i> Save Tax & EIS Settings';
-        Swal.fire({
-            icon: 'error',
-            title: 'Error',
-            text: err.message,
-            confirmButtonColor: '#ee4d2d'
+        btns.forEach(b => {
+            b.disabled = false;
+            b.innerHTML = '<i class="fa-solid fa-floppy-disk me-2"></i> Save Settings';
         });
+        Swal.fire({ icon: 'error', title: 'Error', text: err.message, confirmButtonColor: '#e11d2a' });
     });
 }
 
@@ -512,53 +748,35 @@ function changePassword(e) {
     const btn = document.getElementById('btnSavePassword');
     btn.disabled = true;
 
-    const fd = new FormData(document.getElementById('passwordForm'));
-
     fetch(window.BASE_URL + 'api/save_settings.php', {
         method: 'POST',
-        body: fd
+        body: new FormData(document.getElementById('passwordForm'))
     })
     .then(r => r.json())
     .then(data => {
         btn.disabled = false;
         if (data.success) {
             document.getElementById('passwordForm').reset();
-            Swal.fire({
-                icon: 'success',
-                title: 'Success!',
-                text: data.message,
-                confirmButtonColor: '#ee4d2d'
-            });
+            Swal.fire({ icon: 'success', title: 'Success!', text: data.message, confirmButtonColor: '#e11d2a' });
         } else {
-            Swal.fire({
-                icon: 'error',
-                title: 'Error',
-                text: data.error || 'Failed to change password',
-                confirmButtonColor: '#ee4d2d'
-            });
+            Swal.fire({ icon: 'error', title: 'Error', text: data.error || 'Failed to change password', confirmButtonColor: '#e11d2a' });
         }
     })
     .catch(err => {
         btn.disabled = false;
-        Swal.fire({
-            icon: 'error',
-            title: 'Error',
-            text: err.message,
-            confirmButtonColor: '#ee4d2d'
-        });
+        Swal.fire({ icon: 'error', title: 'Error', text: err.message, confirmButtonColor: '#e11d2a' });
     });
 }
 
 function runBirEisTest() {
-    const modalEl = document.getElementById('birEisTestModal');
-    const modal = new bootstrap.Modal(modalEl);
+    const modal = new bootstrap.Modal(document.getElementById('birEisTestModal'));
     modal.show();
 
     const body = document.getElementById('eisModalBody');
     body.innerHTML = `
         <div class="text-center py-5">
             <div class="spinner-border text-danger" role="status"></div>
-            <p class="text-secondary small mt-3 mb-0">Executing BIR EIS technical compliance test cases...</p>
+            <p class="text-secondary small mt-3 mb-0">Running EIS test cases...</p>
         </div>
     `;
 
@@ -566,12 +784,7 @@ function runBirEisTest() {
     .then(r => r.json())
     .then(data => {
         if (!data.success) {
-            body.innerHTML = `
-                <div class="alert alert-danger mb-0">
-                    <i class="fa-solid fa-triangle-exclamation me-2"></i>
-                    <strong>Error running test:</strong> ${data.error || 'Unknown test failure'}
-                </div>
-            `;
+            body.innerHTML = `<div class="alert alert-danger mb-0">${escapeHtml(data.error || 'Unknown test failure')}</div>`;
             return;
         }
 
@@ -581,104 +794,79 @@ function runBirEisTest() {
         let scenariosHtml = '';
         results.scenarios.forEach(sc => {
             const isPass = sc.status === 'PASSED' || sc.status === 'VERIFIED_SCHEMA' || sc.status === 'READY_FOR_LIVE';
-            const badgeClass = isPass ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-danger-subtle text-danger border border-danger-subtle';
-            const icon = isPass ? 'fa-solid fa-circle-check text-success' : 'fa-solid fa-circle-xmark text-danger';
+            const badgeClass = isPass
+                ? 'bg-success-subtle text-success border border-success-subtle'
+                : (sc.status === 'PENDING_CONFIG'
+                    ? 'bg-warning-subtle text-warning border border-warning-subtle'
+                    : 'bg-danger-subtle text-danger border border-danger-subtle');
+            const icon = isPass
+                ? 'fa-solid fa-circle-check text-success'
+                : (sc.status === 'PENDING_CONFIG' ? 'fa-solid fa-clock text-warning' : 'fa-solid fa-circle-xmark text-danger');
 
             scenariosHtml += `
-                <div class="p-3 mb-2 rounded-3 border bg-white">
+                <div class="p-3 mb-2 rounded-3 border">
                     <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
                         <div class="d-flex align-items-center gap-2">
                             <i class="${icon}"></i>
-                            <span class="fw-bold text-dark small">${sc.id}: ${sc.title}</span>
+                            <span class="fw-bold small">${escapeHtml(sc.id)}: ${escapeHtml(sc.title)}</span>
                         </div>
-                        <span class="badge ${badgeClass} rounded-pill" style="font-size:0.7rem;">${sc.status}</span>
+                        <span class="badge ${badgeClass} rounded-pill" style="font-size:0.7rem;">${escapeHtml(sc.status)}</span>
                     </div>
-                    <p class="text-muted small mb-1" style="font-size:0.8rem;">${sc.description}</p>
-                    <div class="p-2 rounded bg-light font-mono small text-secondary" style="font-size:0.75rem;">
-                        ${sc.details}
+                    <p class="text-secondary small mb-2" style="font-size:0.8rem;">${escapeHtml(sc.description)}</p>
+                    <div class="p-2 rounded font-mono small text-secondary settings-callout" style="font-size:0.75rem;">
+                        ${escapeHtml(sc.details)}
                     </div>
                 </div>
             `;
         });
 
         body.innerHTML = `
-            <div class="alert alert-success d-flex align-items-center gap-2 mb-3 py-2">
-                <i class="fa-solid fa-circle-check fs-5"></i>
-                <div class="small">
-                    <strong>Technical Compliance Validated:</strong> All 4 core BIR EIS test cases passed standard schema verification!
-                </div>
-            </div>
-
             <div class="row g-2 mb-3 small text-secondary">
                 <div class="col-sm-4">
-                    <div class="p-2 rounded bg-light border">
-                        <div class="text-muted" style="font-size:0.7rem;">Target Endpoint</div>
-                        <strong class="font-mono text-dark" style="font-size:0.75rem;">${results.apiEndpoint}</strong>
+                    <div class="p-2 rounded border">
+                        <div class="text-muted" style="font-size:0.7rem;">Endpoint</div>
+                        <strong class="font-mono" style="font-size:0.75rem;">${escapeHtml(results.apiEndpoint)}</strong>
                     </div>
                 </div>
                 <div class="col-sm-4">
-                    <div class="p-2 rounded bg-light border">
+                    <div class="p-2 rounded border">
                         <div class="text-muted" style="font-size:0.7rem;">Environment</div>
-                        <strong class="text-capitalize text-dark" style="font-size:0.75rem;">${results.environment} Gateway</strong>
+                        <strong class="text-capitalize" style="font-size:0.75rem;">${escapeHtml(results.environment)}</strong>
                     </div>
                 </div>
                 <div class="col-sm-4">
-                    <div class="p-2 rounded bg-light border">
-                        <div class="text-muted" style="font-size:0.7rem;">Test Timestamp</div>
-                        <strong class="font-mono text-dark" style="font-size:0.75rem;">${results.timestamp}</strong>
+                    <div class="p-2 rounded border">
+                        <div class="text-muted" style="font-size:0.7rem;">Timestamp</div>
+                        <strong class="font-mono" style="font-size:0.75rem;">${escapeHtml(results.timestamp)}</strong>
                     </div>
                 </div>
             </div>
-
-            <h6 class="fw-bold mb-2 small text-uppercase text-secondary" style="letter-spacing:0.04em;">Mandatory BIR EIS Certification Scenarios</h6>
-            <div class="mb-4">
-                ${scenariosHtml}
-            </div>
-
-            <div class="d-flex justify-content-between align-items-center mb-2">
-                <h6 class="fw-bold mb-0 small text-uppercase text-secondary" style="letter-spacing:0.04em;">
-                    <i class="fa-solid fa-code me-1 text-danger"></i> Official BIR EIS JSON Payload (Type 380)
-                </h6>
-                <span class="text-muted small" style="font-size:0.72rem;">Conforming to UN/CEFACT XML/JSON</span>
-            </div>
-            <pre class="p-3 rounded-3 font-mono bg-dark text-success small mb-0" style="max-height: 220px; overflow-y: auto; font-size:0.75rem; line-height: 1.4;"><code>${escapeHtml(lastEisJson)}</code></pre>
+            <div class="mb-4">${scenariosHtml}</div>
+            <h6 class="fw-bold mb-2 small text-uppercase text-secondary" style="letter-spacing:0.04em;">Sample CAS JSON Payload</h6>
+            <pre class="p-3 rounded-3 font-mono bg-dark text-light small mb-0" style="max-height: 220px; overflow-y: auto; font-size:0.75rem; line-height: 1.4;"><code>${escapeHtml(lastEisJson)}</code></pre>
         `;
     })
     .catch(err => {
-        body.innerHTML = `
-            <div class="alert alert-danger mb-0">
-                <i class="fa-solid fa-triangle-exclamation me-2"></i>
-                <strong>Failed to execute test:</strong> ${err.message}
-            </div>
-        `;
+        body.innerHTML = `<div class="alert alert-danger mb-0">${escapeHtml(err.message)}</div>`;
     });
 }
 
 function copyEisJsonPayload() {
-    if (!lastEisJson) {
-        Swal.fire({ icon: 'info', title: 'No JSON', text: 'Run the self-test first to generate the payload.' });
-        return;
-    }
+    if (!lastEisJson) return;
     navigator.clipboard.writeText(lastEisJson).then(() => {
         const btn = document.getElementById('btnCopyJson');
         const old = btn.innerHTML;
-        btn.innerHTML = '<i class="fa-solid fa-check me-2 text-success"></i> Copied to Clipboard!';
-        setTimeout(() => { btn.innerHTML = old; }, 2500);
+        btn.innerHTML = '<i class="fa-solid fa-check me-2 text-success"></i> Copied!';
+        setTimeout(() => { btn.innerHTML = old; }, 2000);
     });
 }
 
 function escapeHtml(str) {
-    return str.replace(/&/g, "&amp;")
-              .replace(/</g, "&lt;")
-              .replace(/>/g, "&gt;")
-              .replace(/"/g, "&quot;")
-              .replace(/'/g, "&#039;");
+    return String(str ?? '').replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
 }
 
-// ── Authorized Representative E-Signature Interactive Engine ──
-let sigCanvas, sigCtx;
-let isDrawing = false;
-let hasDrawn = false;
+// ── Authorized Representative E-Signature Canvas ──
+let sigCanvas, sigCtx, isDrawing = false, hasDrawn = false;
 
 function initSigCanvas() {
     sigCanvas = document.getElementById('sigCanvas');
@@ -693,11 +881,9 @@ function initSigCanvas() {
         const rect = sigCanvas.getBoundingClientRect();
         const clientX = e.touches ? e.touches[0].clientX : e.clientX;
         const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-        const scaleX = sigCanvas.width / rect.width;
-        const scaleY = sigCanvas.height / rect.height;
         return {
-            x: (clientX - rect.left) * scaleX,
-            y: (clientY - rect.top) * scaleY
+            x: (clientX - rect.left) * (sigCanvas.width / rect.width),
+            y: (clientY - rect.top) * (sigCanvas.height / rect.height)
         };
     }
 
@@ -723,14 +909,12 @@ function initSigCanvas() {
         if (!isDrawing) return;
         isDrawing = false;
         sigCtx.closePath();
-        // Sync to hidden input
         document.getElementById('sigDataHidden').value = sigCanvas.toDataURL('image/png');
     }
 
     sigCanvas.addEventListener('mousedown', startDraw);
     sigCanvas.addEventListener('mousemove', draw);
     window.addEventListener('mouseup', stopDraw);
-
     sigCanvas.addEventListener('touchstart', startDraw, { passive: false });
     sigCanvas.addEventListener('touchmove', draw, { passive: false });
     window.addEventListener('touchend', stopDraw);
@@ -754,7 +938,6 @@ function loadSampleSig() {
     sigCtx.lineCap = 'round';
     sigCtx.lineJoin = 'round';
 
-    // Draw realistic cursive signature path
     const pts = [
         [50, 75], [58, 50], [70, 30], [85, 25], [92, 40], [85, 65], [72, 85], [58, 92], [50, 80],
         [70, 45], [105, 30], [130, 65], [142, 72], [152, 55], [165, 48], [172, 60], [168, 75],
@@ -765,35 +948,23 @@ function loadSampleSig() {
 
     sigCtx.beginPath();
     sigCtx.moveTo(pts[0][0], pts[0][1]);
-    for (let i = 1; i < pts.length; i++) {
-        sigCtx.lineTo(pts[i][0], pts[i][1]);
-    }
+    for (let i = 1; i < pts.length; i++) sigCtx.lineTo(pts[i][0], pts[i][1]);
     sigCtx.stroke();
 
-    // Underline flourish
     sigCtx.beginPath();
     sigCtx.moveTo(60, 92);
     for (let x = 60; x <= 400; x += 5) {
-        const y = 92 + Math.sin((x - 60) / 70) * 8 - ((x - 60) * 0.04);
-        sigCtx.lineTo(x, y);
+        sigCtx.lineTo(x, 92 + Math.sin((x - 60) / 70) * 8 - ((x - 60) * 0.04));
     }
     sigCtx.stroke();
     sigCtx.restore();
 
     document.getElementById('sigDataHidden').value = sigCanvas.toDataURL('image/png');
-    Swal.fire({
-        icon: 'info',
-        title: 'Sample Loaded',
-        text: 'A demo signature has been loaded onto the pad. Click "Save & Apply" to apply it to all invoices.',
-        timer: 2000,
-        showConfirmButton: false
-    });
 }
 
 function handleSigFileUpload(e) {
     const file = e.target.files[0];
     if (!file) return;
-
     const reader = new FileReader();
     reader.onload = function(evt) {
         const img = new Image();
@@ -801,23 +972,10 @@ function handleSigFileUpload(e) {
             clearSigPad();
             hasDrawn = true;
             document.getElementById('sigClearHidden').value = '0';
-            
-            // Draw into canvas scaled nicely
             const ratio = Math.min((sigCanvas.width - 20) / img.width, (sigCanvas.height - 20) / img.height);
-            const dw = img.width * ratio;
-            const dh = img.height * ratio;
-            const dx = (sigCanvas.width - dw) / 2;
-            const dy = (sigCanvas.height - dh) / 2;
-            sigCtx.drawImage(img, dx, dy, dw, dh);
-
+            const dw = img.width * ratio, dh = img.height * ratio;
+            sigCtx.drawImage(img, (sigCanvas.width - dw) / 2, (sigCanvas.height - dh) / 2, dw, dh);
             document.getElementById('sigDataHidden').value = sigCanvas.toDataURL('image/png');
-            Swal.fire({
-                icon: 'success',
-                title: 'Image Loaded',
-                text: 'Signature image loaded into canvas. Click "Save & Apply" to update.',
-                timer: 1800,
-                showConfirmButton: false
-            });
         };
         img.src = evt.target.result;
     };
@@ -825,60 +983,45 @@ function handleSigFileUpload(e) {
 }
 
 function switchSigMode(mode) {
-    const drawCont = document.getElementById('sigDrawContainer');
-    const uploadCont = document.getElementById('sigUploadContainer');
-    const tabDraw = document.getElementById('tabDrawBtn');
-    const tabUpload = document.getElementById('tabUploadBtn');
-
-    if (mode === 'draw') {
-        drawCont.style.display = 'block';
-        uploadCont.style.display = 'none';
-        tabDraw.className = 'btn btn-sm btn-dark rounded-pill px-3';
-        tabUpload.className = 'btn btn-sm btn-outline-secondary rounded-pill px-3';
-    } else {
-        drawCont.style.display = 'none';
-        uploadCont.style.display = 'block';
-        tabDraw.className = 'btn btn-sm btn-outline-secondary rounded-pill px-3';
-        tabUpload.className = 'btn btn-sm btn-dark rounded-pill px-3';
-    }
+    document.getElementById('sigDrawContainer').style.display = mode === 'draw' ? 'block' : 'none';
+    document.getElementById('sigUploadContainer').style.display = mode === 'draw' ? 'none' : 'block';
+    document.getElementById('tabDrawBtn').className = mode === 'draw' ? 'btn btn-sm btn-dark rounded-pill px-3' : 'btn btn-sm btn-outline-secondary rounded-pill px-3';
+    document.getElementById('tabUploadBtn').className = mode === 'draw' ? 'btn btn-sm btn-outline-secondary rounded-pill px-3' : 'btn btn-sm btn-dark rounded-pill px-3';
 }
 
 function updateSigTextPreview() {
     const name = document.getElementById('sigNameInput').value || 'AUTHORIZED SIGNATORY';
     const desig = document.getElementById('sigDesigInput').value || 'Authorized Representative';
-    document.getElementById('previewSignatoryText').innerHTML = `${escapeHtml(name)} — <span class="text-secondary fw-normal">${escapeHtml(desig)}</span>`;
+    document.getElementById('previewSignatoryText').innerHTML = `${escapeHtml(name)} — <span style="color:#475569; font-weight:400;">${escapeHtml(desig)}</span>`;
 }
 
 function clearActiveSignature() {
     Swal.fire({
         title: 'Remove Signature?',
-        text: 'This will remove the current signature image from future printed invoices.',
+        text: 'This removes the signature image from future printed invoices.',
         icon: 'warning',
         showCancelButton: true,
         confirmButtonColor: '#dc2626',
         confirmButtonText: 'Yes, remove it'
     }).then(result => {
-        if (result.isConfirmed) {
-            document.getElementById('sigClearHidden').value = '1';
-            document.getElementById('sigDataHidden').value = '';
-            clearSigPad();
+        if (!result.isConfirmed) return;
+        document.getElementById('sigClearHidden').value = '1';
+        document.getElementById('sigDataHidden').value = '';
+        clearSigPad();
 
-            const fd = new FormData(document.getElementById('signatureForm'));
-            fetch(window.BASE_URL + 'api/save_settings.php', {
-                method: 'POST',
-                body: fd
-            })
-            .then(r => r.json())
-            .then(data => {
-                if (data.success) {
-                    document.getElementById('activeSigImg').style.display = 'none';
-                    document.getElementById('noSigPlaceholder').style.display = 'block';
-                    document.getElementById('sigStatusBadge').className = 'badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill';
-                    document.getElementById('sigStatusBadge').innerHTML = '<i class="fa-solid fa-pen-nib me-1"></i>Setup Needed';
-                    Swal.fire({ icon: 'success', title: 'Removed', text: 'Signature removed successfully.' });
-                }
-            });
-        }
+        fetch(window.BASE_URL + 'api/save_settings.php', {
+            method: 'POST',
+            body: new FormData(document.getElementById('signatureForm'))
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                document.getElementById('activeSigImg').style.display = 'none';
+                document.getElementById('noSigPlaceholder').style.display = 'block';
+                document.getElementById('sigStatusBadge').className = 'badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill';
+                document.getElementById('sigStatusBadge').innerHTML = '<i class="fa-solid fa-pen-nib me-1"></i>Setup Needed';
+            }
+        });
     });
 }
 
@@ -886,26 +1029,22 @@ function saveSignature(e) {
     e.preventDefault();
     const btn = document.getElementById('btnSaveSig');
     btn.disabled = true;
-    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-2"></i> Saving E-Signature...';
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-2"></i> Saving...';
 
-    // If canvas was drawn, ensure hidden input is populated
     if (hasDrawn && sigCanvas) {
         document.getElementById('sigDataHidden').value = sigCanvas.toDataURL('image/png');
     }
 
-    const fd = new FormData(document.getElementById('signatureForm'));
-
     fetch(window.BASE_URL + 'api/save_settings.php', {
         method: 'POST',
-        body: fd
+        body: new FormData(document.getElementById('signatureForm'))
     })
     .then(r => r.json())
     .then(data => {
         btn.disabled = false;
-        btn.innerHTML = '<i class="fa-solid fa-floppy-disk me-2"></i> Save & Apply E-Signature to Invoices';
+        btn.innerHTML = '<i class="fa-solid fa-floppy-disk me-2"></i> Save E-Signature';
 
         if (data.success) {
-            // Update active preview
             const curData = document.getElementById('sigDataHidden').value;
             const activeImg = document.getElementById('activeSigImg');
             const noSig = document.getElementById('noSigPlaceholder');
@@ -917,36 +1056,183 @@ function saveSignature(e) {
                 noSig.style.display = 'none';
                 badge.className = 'badge bg-success-subtle text-success border border-success-subtle rounded-pill';
                 badge.innerHTML = '<i class="fa-solid fa-circle-check me-1"></i>Active';
-            } else if (activeImg.src) {
-                activeImg.style.display = 'inline-block';
-                noSig.style.display = 'none';
             }
-
-            Swal.fire({
-                icon: 'success',
-                title: 'Signature Saved!',
-                text: 'Your authorized e-signature is now active and will be printed on all generated invoices.',
-                confirmButtonColor: '#ee4d2d'
-            });
+            Swal.fire({ icon: 'success', title: 'Signature Saved!', text: 'Your e-signature is active for generated invoices.', confirmButtonColor: '#e11d2a' });
         } else {
-            Swal.fire({
-                icon: 'error',
-                title: 'Error',
-                text: data.error || 'Failed to save signature'
-            });
+            Swal.fire({ icon: 'error', title: 'Error', text: data.error || 'Failed to save signature' });
         }
     })
     .catch(err => {
         btn.disabled = false;
-        btn.innerHTML = '<i class="fa-solid fa-floppy-disk me-2"></i> Save & Apply E-Signature to Invoices';
+        btn.innerHTML = '<i class="fa-solid fa-floppy-disk me-2"></i> Save E-Signature';
         Swal.fire({ icon: 'error', title: 'Error', text: err.message });
     });
 }
 
+let tplPreviewChannel = 'Shopee';
+
+function setTplChannel(chan) {
+    tplPreviewChannel = chan;
+    document.querySelectorAll('.tpl-chan-btn').forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-chan') === chan);
+    });
+    const pdfBtn = document.getElementById('btnPreviewSamplePdf');
+    if (pdfBtn) {
+        pdfBtn.href = window.BASE_URL + 'api/preview_sample_pdf.php?platform=' + encodeURIComponent(chan);
+    }
+    updateTplPreview();
+}
+
+function updateTplPreview() {
+    const getVal = (name, fallback = '') => document.querySelector(`[name="${name}"]`)?.value?.trim() || fallback;
+
+    const storeName    = getVal('store_name', 'ELLA MOTOR PARTS');
+    const storeTin     = getVal('store_tin', '408-025-947-00000');
+    const vatStatus    = getVal('vat_status', 'VAT Registered');
+    const storeAddr    = getVal('store_address', '#70 Don Jose Canciller Ave., Cauayan City, Isabela');
+    const storeContact = getVal('store_contact', '0917-874-7440');
+
+    const ptiNo        = getVal('pti_no');
+    const permitNo     = getVal('permit_no', 'CAS-POS-2026-00001');
+    const seriesRange  = getVal('approved_series', 'EI-SHO-2026-00001 - EI-SHO-2026-99999');
+
+    const prefixShopee = getVal('invoice_prefix_shopee', 'EI-SHO-2026-');
+    const prefixLazada = getVal('invoice_prefix_lazada', 'EI-LAZ-2026-');
+    const prefixTiktok = getVal('invoice_prefix_tiktok', 'EI-TIK-2026-');
+
+    const tagline     = document.getElementById('tplTagline')?.value || '';
+    const title       = document.getElementById('tplTitle')?.value || 'SALES INVOICE';
+    const sub         = document.getElementById('tplSubtitle')?.value || 'ELECTRONIC SALES INVOICE';
+    const accentMode  = document.getElementById('tplAccentMode')?.value || 'platform';
+    const customHex   = document.getElementById('tplCustomColor')?.value || '#e11d2a';
+    const saleType    = document.getElementById('tplSaleType')?.value || 'CASH';
+
+    const showLogo    = document.getElementById('tplShowLogo')?.checked;
+    const showScPwd   = document.getElementById('tplShowScPwd')?.checked;
+    const showCwt     = document.getElementById('tplShowCwt')?.checked;
+    const showSig     = document.getElementById('tplShowSignature')?.checked;
+
+    const customWrap = document.getElementById('tplCustomColorWrap');
+    const accentCol  = document.getElementById('tplAccentCol');
+    if (customWrap) customWrap.style.display = (accentMode === 'custom') ? 'block' : 'none';
+    if (accentCol) accentCol.className = (accentMode === 'custom') ? 'col-sm-5' : 'col-sm-8';
+
+    const sigName  = document.getElementById('sigNameInput')?.value || 'JUAN DELA CRUZ';
+    const sigDesig = document.getElementById('sigDesigInput')?.value || 'Authorized Representative';
+
+    let palette = {
+        primary: '#ee4d2d', lightBg: '#fff7f4', border: '#fed7aa',
+        rib: ['#ee4d2d', '#ff7337', '#f59e0b', '#0f172a'],
+        chanLabel: 'SHOPEE ORDER', orderLabel: 'SHOPEE ORDER SN:',
+        prefix: prefixShopee, refChan: 'Shopee'
+    };
+
+    if (tplPreviewChannel === 'Lazada') {
+        palette = {
+            primary: '#0f56fa', lightBg: '#f0f6ff', border: '#bfdbfe',
+            rib: ['#0f56fa', '#38bdf8', '#f30067', '#0f172a'],
+            chanLabel: 'LAZADA ORDER', orderLabel: 'LAZADA ORDER NO:',
+            prefix: prefixLazada, refChan: 'Lazada'
+        };
+    } else if (tplPreviewChannel === 'TikTok Shop') {
+        palette = {
+            primary: '#121214', lightBg: '#f5f6f8', border: '#d4d4d8',
+            rib: ['#121214', '#25f4ee', '#fe2c55', '#27272a'],
+            chanLabel: 'TIKTOK SHOP ORDER', orderLabel: 'TIKTOK ORDER ID:',
+            prefix: prefixTiktok, refChan: 'TikTok Shop'
+        };
+    }
+
+    if (accentMode === 'brand') {
+        palette.primary = '#e11d2a';
+        palette.lightBg = '#fef2f2';
+        palette.border  = '#fecaca';
+        palette.rib     = ['#e11d2a', '#ea580c', '#f59e0b', '#0f172a'];
+    } else if (accentMode === 'custom') {
+        palette.primary = customHex;
+        palette.lightBg = customHex + '14';
+        palette.border  = customHex + '55';
+        palette.rib     = [customHex, customHex + 'aa', '#f59e0b', '#0f172a'];
+    }
+
+    const topBar = document.getElementById('tplTopBar');
+    if (topBar) topBar.style.background = palette.primary;
+
+    document.getElementById('prevLogoCol').style.display = showLogo ? 'block' : 'none';
+    document.getElementById('prevSellerCol').className   = showLogo ? 'col-5' : 'col-8';
+
+    document.getElementById('prevStoreName').textContent    = storeName.toUpperCase();
+    document.getElementById('prevTagline').textContent      = tagline.toUpperCase();
+    document.getElementById('prevTagline').style.color      = '#64748b';
+    document.getElementById('prevStoreTin').textContent     = `VAT REG TIN: ${storeTin} (${vatStatus})`;
+    document.getElementById('prevStoreAddr').textContent    = storeAddr;
+    document.getElementById('prevStoreContact').textContent = `Hotline: ${storeContact}`;
+
+    document.getElementById('prevTitle').textContent        = title.toUpperCase();
+    document.getElementById('prevSubtitle').textContent     = sub.toUpperCase();
+    document.getElementById('prevChannelLabel').textContent = palette.chanLabel;
+    document.getElementById('prevChannelLabel').style.color = palette.primary;
+    document.getElementById('prevInvBadge').textContent     = `Invoice No: ${palette.prefix}00001`;
+    document.getElementById('prevInvBadge').style.borderColor = '#cbd5e1';
+    document.getElementById('prevInvBadge').style.color       = '#0f172a';
+    document.getElementById('prevInvBadge').style.background  = '#f8fafc';
+    document.getElementById('prevOrderLabel').textContent     = palette.orderLabel;
+
+    const isCharge = saleType === 'CHARGE';
+    document.getElementById('prevCashCheck').textContent   = isCharge ? '\u00A0' : '✓';
+    document.getElementById('prevCashCheck').style.color   = isCharge ? '#64748b' : '#0f172a';
+    document.getElementById('prevChargeCheck').textContent = isCharge ? '✓' : '\u00A0';
+    document.getElementById('prevChargeCheck').style.color = isCharge ? '#0f172a' : '#64748b';
+    document.getElementById('prevCashWrap').style.color    = isCharge ? '#64748b' : '#1e293b';
+    document.getElementById('prevChargeWrap').style.color  = isCharge ? '#1e293b' : '#64748b';
+
+    const dueBar = document.getElementById('prevDueBar');
+    if (dueBar) {
+        dueBar.style.background = '#0f172a';
+        dueBar.style.borderLeft = `3px solid ${palette.primary}`;
+    }
+
+    document.getElementById('prevPermitLine').textContent = ptiNo ? `PTI NO.: ${ptiNo} | PTU/CAS: ${permitNo}` : `PTU / CAS-ACN: ${permitNo}`;
+    document.getElementById('prevSeriesLine').textContent = `SERIES: ${seriesRange}`;
+
+    document.getElementById('prevScPwdBox').style.display    = showScPwd ? 'block' : 'none';
+    document.getElementById('prevCwtRow').style.display      = showCwt ? 'flex' : 'none';
+    document.getElementById('prevSigCardWrap').style.display = showSig ? 'block' : 'none';
+
+    document.getElementById('prevSigName').textContent  = sigName.toUpperCase();
+    document.getElementById('prevSigDesig').textContent = sigDesig;
+    const activeImg = document.getElementById('activeSigImg');
+    const prevSigImg = document.getElementById('prevSigImg');
+    if (activeImg && prevSigImg) {
+        if (activeImg.style.display !== 'none' && activeImg.src) {
+            prevSigImg.src = activeImg.src;
+            prevSigImg.style.display = 'inline-block';
+        } else {
+            prevSigImg.style.display = 'none';
+        }
+    }
+}
+
 document.addEventListener('DOMContentLoaded', function() {
     initSigCanvas();
+    toggleProdKeyVisibility();
+    updateTplPreview();
+
+    const settingsForm = document.getElementById('settingsForm');
+    if (settingsForm) {
+        settingsForm.addEventListener('input', updateTplPreview);
+        settingsForm.addEventListener('change', updateTplPreview);
+    }
+    const sigForm = document.getElementById('signatureForm');
+    if (sigForm) {
+        sigForm.addEventListener('input', updateTplPreview);
+    }
+
+    const hash = (window.location.hash || '').replace('#', '');
+    if (['business', 'series', 'template', 'eis', 'signature', 'account'].includes(hash)) {
+        switchSettingsTab(hash);
+    }
 });
 </script>
 
 <?php require_once __DIR__ . '/includes/footer.php'; ?>
-

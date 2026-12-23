@@ -13,11 +13,8 @@ $settings = getEinvSettings($conn);
     <div>
         <div class="d-flex align-items-center gap-2 mb-1">
             <h2 class="fw-bold mb-0" style="letter-spacing: -0.02em;">E-Commerce Batch E-Invoice Generator</h2>
-            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 rounded-pill" style="font-size:0.75rem;">
-                Annex A1 Multi-Platform
-            </span>
         </div>
-        <p class="text-secondary small mb-0">Upload completed orders spreadsheet (.xlsx) from <strong>Shopee, Lazada, or TikTok Shop</strong> to generate official BIR-compliant Sales Invoices.</p>
+        <p class="text-secondary small mb-0">Upload completed orders spreadsheet (.xlsx) from <strong>Shopee, Lazada, or TikTok Shop</strong> to generate Sales Invoices.</p>
     </div>
     <div class="d-flex gap-2">
         <a href="<?= BASE_URL ?>history.php" class="btn btn-outline-secondary btn-sm px-3 rounded-pill fw-semibold shadow-xs">
@@ -42,12 +39,6 @@ $settings = getEinvSettings($conn);
             <span>TikTok Shop</span>
         </button>
     </div>
-
-    <div class="small text-secondary">
-        <span class="badge bg-light text-secondary border px-2 py-1 rounded-pill">
-            <i class="fa-solid fa-check-double text-success me-1"></i>Unified Auto-Detection Engine
-        </span>
-    </div>
 </div>
 
 <!-- Info & Tax Configuration Summary Strip -->
@@ -57,7 +48,7 @@ $settings = getEinvSettings($conn);
             <i class="fa-solid fa-building"></i>
         </div>
         <div>
-            <div class="text-secondary small" style="font-size:0.7rem; font-weight:700; text-transform:uppercase;">Registered Business</div>
+            <div class="text-secondary small" style="font-size:0.7rem; font-weight:700; text-transform:uppercase;">Business Name</div>
             <div class="fw-bold small"><?= htmlspecialchars($settings['store_name'] ?? 'ELLA MOTORPARTS RACE-SPEC') ?></div>
         </div>
     </div>
@@ -127,7 +118,7 @@ $settings = getEinvSettings($conn);
                 </div>
                 <div class="feature-chip">
                     <i class="fa-solid fa-circle-check"></i>
-                    <span>Official 12% VAT allocation</span>
+                    <span>12% VAT breakdown</span>
                 </div>
             </div>
         </div>
@@ -154,7 +145,7 @@ $settings = getEinvSettings($conn);
         <div class="step-card">
             <div class="step-badge">3</div>
             <h6 class="fw-bold mb-1">Generate & Download</h6>
-            <p class="text-secondary small mb-0">Assign sequential BIR serial numbers, compile Annex A1 compliant PDFs, and download all in a ZIP package.</p>
+            <p class="text-secondary small mb-0">Assign sequential invoice numbers, generate PDFs, and download all in a ZIP package.</p>
         </div>
     </div>
 </div>
@@ -293,6 +284,7 @@ $settings = getEinvSettings($conn);
                         <th width="200">Buyer Name</th>
                         <th width="150">Buyer TIN</th>
                         <th>Products / Variations</th>
+                        <th width="105" class="text-end">CWT (₱)</th>
                         <th width="120" class="text-end">Amount Due</th>
                         <th width="130" class="text-end">12% VAT</th>
                         <th width="110" class="text-center">Status</th>
@@ -369,7 +361,7 @@ function selectPlatform(platform, defaultPrefix) {
     $('#dzCloudCircle').addClass('rotate-pulse');
     setTimeout(() => $('#dzCloudCircle').removeClass('rotate-pulse'), 450);
 
-    if (defaultPrefix) nextPrefix = defaultPrefix;
+    if (!nextPrefix && defaultPrefix) nextPrefix = defaultPrefix;
 
     $('#prefixLabel').text(nextPrefix);
     $('#activePrefixDisplay').text(nextPrefix);
@@ -412,7 +404,14 @@ function uploadFile(file) {
         method: 'POST',
         body: fd
     })
-    .then(r => r.json())
+    .then(async r => {
+        const txt = await r.text();
+        try {
+            return JSON.parse(txt);
+        } catch (e) {
+            throw new Error('Server returned an unexpected response: ' + txt.replace(/<[^>]*>/g, '').trim().slice(0, 180));
+        }
+    })
     .then(data => {
         $('#parsingCard').addClass('d-none');
         if (data.success) {
@@ -439,6 +438,7 @@ function uploadFile(file) {
             }
             parsedOrders = data.orders.map(o => {
                 o.platform_name = data.platform || currentPlatform;
+                o.withhold_income = Number(o.withhold_income || 0);
                 return o;
             });
 
@@ -490,11 +490,12 @@ function renderOrdersTable() {
     $('#rowCountBadge').text(list.length + ' orders');
 
     if (!list.length) {
-        tbody.append(`<tr><td colspan="8" class="text-center py-5 text-secondary"><i class="fa-solid fa-inbox fs-3 mb-2 d-block"></i>No orders match this filter view.</td></tr>`);
+        tbody.html(`<tr><td colspan="9" class="text-center py-5 text-secondary"><i class="fa-solid fa-inbox fs-3 mb-2 d-block"></i>No orders match this filter view.</td></tr>`);
         recalcSelection();
         return;
     }
 
+    const rowsHtml = [];
     list.forEach(ord => {
         const isChk = 'checked';
         let badge = '';
@@ -517,7 +518,7 @@ function renderOrdersTable() {
             }
         }
 
-        tbody.append(`
+        rowsHtml.push(`
             <tr data-sn="${ord.order_sn}" class="${ord.is_generated ? 'opacity-75' : ''}">
                 <td class="text-center">
                     <input type="checkbox" class="form-check-input row-chk" data-sn="${ord.order_sn}" value="${ord.order_sn}" ${isChk} onchange="recalcSelection()">
@@ -537,6 +538,9 @@ function renderOrdersTable() {
                     <div style="max-width:260px;" class="text-truncate">${itemText}</div>
                     ${ord.discount_amount > 0 ? `<span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill mt-1" style="font-size:0.65rem;">Voucher: -₱${Number(ord.discount_amount).toFixed(2)}</span>` : ''}
                 </td>
+                <td>
+                    <input type="number" step="0.01" min="0" class="table-editable-input font-mono text-end" value="${Number(ord.withhold_income || 0).toFixed(2)}" onchange="updateBuyer('${ord.order_sn}', 'withhold_income', parseFloat(this.value || 0))" title="Creditable Withholding Tax (optional)">
+                </td>
                 <td class="text-end fw-bold font-mono">₱${Number(ord.grand_total).toLocaleString('en-US', {minimumFractionDigits: 2})}</td>
                 <td class="text-end font-mono text-secondary" style="font-size:0.75rem;">
                     <div>Net: ₱${Number(ord.vatable_sales).toFixed(2)}</div>
@@ -547,6 +551,7 @@ function renderOrdersTable() {
         `);
     });
 
+    tbody.html(rowsHtml.join(''));
     recalcSelection();
 }
 
@@ -603,68 +608,128 @@ function executeBatchGeneration() {
     const confirmColor = currentPlatform === 'Shopee' ? '#ee4d2d' : (currentPlatform === 'Lazada' ? '#1050d8' : '#0f172a');
     Swal.fire({
         title: 'Generate Invoices?',
-        html: `Generating <b>${targetOrders.length} ${currentPlatform} BIR Annex A1 Sales Invoices</b>.<br>Sequential serial numbers will be assigned automatically.`,
+        html: `Generating <b>${targetOrders.length} ${currentPlatform} Sales Invoices</b>.<br>Sequential serial numbers will be assigned automatically.`,
         icon: 'question',
         showCancelButton: true,
         confirmButtonColor: confirmColor,
         confirmButtonText: 'Yes, Generate Now'
-    }).then(res => {
+    }).then(async res => {
         if (!res.isConfirmed) return;
+
+        const CHUNK_SIZE = 50;
+        const useChunks = targetOrders.length > CHUNK_SIZE;
+        let currentSeq = parseInt(startSeq, 10) || 1;
+        let totalGenerated = 0;
+        const allGeneratedInvoices = [];
+        const allPdfFiles = [];
+
+        const safeJson = async (resp) => {
+            const txt = await resp.text();
+            try {
+                return JSON.parse(txt);
+            } catch (e) {
+                throw new Error('Server returned an unexpected response: ' + txt.replace(/<[^>]*>/g, '').trim().slice(0, 180));
+            }
+        };
 
         Swal.fire({
             title: `Generating ${currentPlatform} Invoices...`,
-            text: 'Compiling PDF invoices and ZIP archive. Please wait...',
+            html: `Preparing <b>0 / ${targetOrders.length}</b> invoices. Please wait...`,
             allowOutsideClick: false,
             didOpen: () => Swal.showLoading()
         });
 
-        fetch(window.BASE_URL + 'api/generate.php', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                orders: targetOrders,
-                platform: currentPlatform,
-                issue_date: issueDate,
-                starting_seq: startSeq,
-                prefix: nextPrefix
-            })
-        })
-        .then(r => r.json())
-        .then(data => {
-            Swal.close();
-            if (data.success) {
-                data.invoices.forEach(inv => {
-                    const o = parsedOrders.find(x => String(x.order_sn) === String(inv.order_sn));
-                    if (o) {
-                        o.is_generated = true;
-                        o.existing_invoice_number = inv.invoice_number;
-                        o.pdf_filename = inv.pdf_filename;
-                    }
+        try {
+            let finalZipUrl = null;
+
+            for (let i = 0; i < targetOrders.length; i += CHUNK_SIZE) {
+                const chunk = targetOrders.slice(i, i + CHUNK_SIZE);
+                const resp = await fetch(window.BASE_URL + 'api/generate.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        orders: chunk,
+                        platform: currentPlatform,
+                        issue_date: issueDate,
+                        starting_seq: currentSeq,
+                        prefix: nextPrefix,
+                        skip_zip: useChunks
+                    })
                 });
 
-                $('#doneTitle').text(`${data.generated_count} ${currentPlatform} Invoices Generated Successfully!`);
-                if (data.zip_download_url) {
-                    $('#btnZipDownload').attr('href', data.zip_download_url).removeClass('d-none');
-                } else {
-                    $('#btnZipDownload').addClass('d-none');
+                const data = await safeJson(resp);
+                if (!data.success) {
+                    throw new Error(data.error || 'Generation failed');
                 }
-                $('#doneAlert').removeClass('d-none');
-                $('#actionFooter').addClass('d-none');
 
-                renderOrdersTable();
-                Swal.fire({
-                    icon: 'success',
-                    title: 'Complete!',
-                    text: `${data.generated_count} ${currentPlatform} invoices generated and ready to download.`,
-                    confirmButtonColor: confirmColor
-                });
-            } else {
-                Swal.fire('Failed', data.error || 'Generation failed', 'error');
+                totalGenerated += (data.generated_count || 0);
+                if (data.next_seq) currentSeq = data.next_seq;
+                if (Array.isArray(data.invoices)) {
+                    data.invoices.forEach(inv => {
+                        allGeneratedInvoices.push(inv);
+                        if (inv.pdf_filename) allPdfFiles.push(inv.pdf_filename);
+                    });
+                }
+                if (!useChunks && data.zip_download_url) {
+                    finalZipUrl = data.zip_download_url;
+                }
+
+                const htmlEl = Swal.getHtmlContainer();
+                if (htmlEl) {
+                    htmlEl.innerHTML = `Generated <b>${Math.min(totalGenerated, targetOrders.length)} / ${targetOrders.length}</b> invoices...`;
+                }
             }
-        })
-        .catch(err => {
+
+            if (useChunks && allPdfFiles.length > 0) {
+                const htmlEl = Swal.getHtmlContainer();
+                if (htmlEl) {
+                    htmlEl.innerHTML = `Packaging <b>${allPdfFiles.length}</b> PDFs into ZIP archive...`;
+                }
+                const zipResp = await fetch(window.BASE_URL + 'api/generate.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action: 'zip',
+                        platform: currentPlatform,
+                        pdf_filenames: allPdfFiles
+                    })
+                });
+                const zipData = await safeJson(zipResp);
+                if (zipData.success && zipData.zip_download_url) {
+                    finalZipUrl = zipData.zip_download_url;
+                }
+            }
+
+            Swal.close();
+
+            allGeneratedInvoices.forEach(inv => {
+                const o = parsedOrders.find(x => String(x.order_sn) === String(inv.order_sn));
+                if (o) {
+                    o.is_generated = true;
+                    o.existing_invoice_number = inv.invoice_number;
+                    o.pdf_filename = inv.pdf_filename;
+                }
+            });
+
+            $('#doneTitle').text(`${totalGenerated} ${currentPlatform} Invoices Generated Successfully!`);
+            if (finalZipUrl) {
+                $('#btnZipDownload').attr('href', finalZipUrl).removeClass('d-none');
+            } else {
+                $('#btnZipDownload').addClass('d-none');
+            }
+            $('#doneAlert').removeClass('d-none');
+            $('#actionFooter').addClass('d-none');
+
+            renderOrdersTable();
+            Swal.fire({
+                icon: 'success',
+                title: 'Complete!',
+                text: `${totalGenerated} ${currentPlatform} invoices generated and ready to download.`,
+                confirmButtonColor: confirmColor
+            });
+        } catch (err) {
             Swal.fire('Error', err.message, 'error');
-        });
+        }
     });
 }
 

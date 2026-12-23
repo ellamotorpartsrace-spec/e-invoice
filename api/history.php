@@ -93,9 +93,9 @@ try {
     // 2. Paginated list
     $listSql = "
         SELECT 
-            id, invoice_number, order_sn, platform_name, buyer_name, buyer_tin, invoice_type, 
+            id, invoice_number, order_sn, platform_name, buyer_name, buyer_tin, invoice_type, doc_type, trans_class,
             order_date, issue_date, gross_items_total, discount_amount, shipping_fee,
-            total_amount, vatable_sales, vat_amount, pdf_filename, status,
+            total_amount, vatable_sales, vat_amount, withhold_income, pdf_filename, status,
             eis_status, eis_submit_id, eis_ack_id, eis_unique_id, eis_result_code, eis_error_desc, eis_transmitted_at,
             created_at
         FROM einv_invoices 

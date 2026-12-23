@@ -51,6 +51,21 @@ class BirEisClient {
     }
 
     /**
+     * Resolve the BIR RSA Public Key for the active environment
+     */
+    public function getPublicKey() {
+        $env = $this->getSetting('eis_env', 'sandbox');
+        if ($env === 'production') {
+            $prodKey = trim($this->getSetting('eis_prod_public_key', ''));
+            if (empty($prodKey)) {
+                throw new Exception("Production BIR RSA Public Key is not configured in Settings.");
+            }
+            return $prodKey;
+        }
+        return self::SANDBOX_PUBLIC_KEY;
+    }
+
+    /**
      * Get Philippine Standard Time (UTC+8 / Asia/Manila)
      */
     public function getPhilippineDateTime($format = 'YmdHis') {
@@ -125,9 +140,15 @@ class BirEisClient {
      */
     public function encryptRsa($plainText, $publicKeyBase64 = null) {
         if (!$publicKeyBase64) {
-            $publicKeyBase64 = self::SANDBOX_PUBLIC_KEY;
+            $publicKeyBase64 = $this->getPublicKey();
         }
-        $pem = "-----BEGIN PUBLIC KEY-----\n" . chunk_split($publicKeyBase64, 64, "\n") . "-----END PUBLIC KEY-----\n";
+        $cleanKey = trim($publicKeyBase64);
+        if (str_contains($cleanKey, '-----BEGIN')) {
+            $pem = $cleanKey;
+        } else {
+            $cleanB64 = preg_replace('/\s+/', '', $cleanKey);
+            $pem = "-----BEGIN PUBLIC KEY-----\n" . chunk_split($cleanB64, 64, "\n") . "-----END PUBLIC KEY-----\n";
+        }
         $encrypted = '';
         $success = openssl_public_encrypt($plainText, $encrypted, $pem, OPENSSL_PKCS1_PADDING);
         if (!$success) {
@@ -222,6 +243,23 @@ class BirEisClient {
         $sellerBranch    = substr($sellerTinRaw, 9, 5) ?: '00000';
         $sellerType      = $this->getSetting('seller_type', '0'); // 0: VAT registered, 1: Non-VAT, 2: RBE
 
+        $docType = (string)($inv['doc_type'] ?? '01');
+        if (!in_array($docType, ['01', '02', '03'], true)) {
+            $docType = '01';
+        }
+
+        $transClass = (string)($inv['trans_class'] ?? '');
+        if (!in_array($transClass, ['01', '02', '03', '04'], true)) {
+            if ($sellerType === '2') {
+                $transClass = '04';
+            } elseif ($sellerType === '1' || $this->getSetting('vat_status', 'VAT Registered') === 'Non-VAT Registered') {
+                $transClass = '03';
+            } else {
+                $transClass = '01';
+            }
+        }
+        $isVatApplicable = ($transClass === '01' && $sellerType !== '1');
+
         $buyerTinRaw     = preg_replace('/[^0-9]/', '', $inv['buyer_tin'] ?? '000000000');
         $buyerTin        = empty($buyerTinRaw) ? '000000000' : str_pad(substr($buyerTinRaw, 0, 9), 9, '0', STR_PAD_RIGHT);
         $buyerBranch     = (strlen($buyerTinRaw) >= 14) ? substr($buyerTinRaw, 9, 5) : '00000';
@@ -241,8 +279,7 @@ class BirEisClient {
         foreach ($rawItems as $it) {
             $qty = (float)($it['quantity'] ?? 1.0);
             $grossUnitPrice = (float)($it['unit_price'] ?? 0.00);
-            // Net of VAT unit cost
-            $unitCost = round($grossUnitPrice / 1.12, 2);
+            $unitCost = $isVatApplicable ? round($grossUnitPrice / 1.12, 2) : round($grossUnitPrice, 2);
             $salesAmt = round($qty * $unitCost, 2);
             $regDscnt = 0.00;
             $speDscnt = 0.00;
@@ -250,7 +287,7 @@ class BirEisClient {
             $totItemNetSales += $netSales;
 
             $itemList[] = [
-                "Nm"          => substr($it['item_id'] ?? ('SKU-' . count($itemList) + 1), 0, 100),
+                "Nm"          => substr($it['item_id'] ?? ('SKU-' . (count($itemList) + 1)), 0, 100),
                 "Desc"        => substr($it['product_name'] ?? 'E-Commerce Product Item', 0, 100),
                 "Qty"         => $qty,
                 "Unit"        => substr($it['variation_name'] ?? 'Unit', 0, 50),
@@ -264,10 +301,10 @@ class BirEisClient {
 
         if (empty($itemList)) {
             $grossAmt = (float)($inv['total_amount'] ?? 0.00);
-            $unitCost = round($grossAmt / 1.12, 2);
+            $unitCost = $isVatApplicable ? round($grossAmt / 1.12, 2) : round($grossAmt, 2);
             $itemList[] = [
                 "Nm"          => "EINV-GENERAL",
-                "Desc"        => "Online E-Commerce Order - " . ($inv['order_sn'] ?? 'General'),
+                "Desc"        => "Online Order - " . ($inv['order_sn'] ?? 'General'),
                 "Qty"         => 1.0,
                 "Unit"        => "Lot",
                 "UnitCost"    => $unitCost,
@@ -279,26 +316,40 @@ class BirEisClient {
             $totItemNetSales = $unitCost;
         }
 
-        $totalAmount   = (float)($inv['total_amount'] ?? 0.00);
-        $vatableSales  = (float)($inv['vatable_sales'] ?? round($totalAmount / 1.12, 2));
-        $vatAmount     = (float)($inv['vat_amount'] ?? round($totalAmount - $vatableSales, 2));
-        $shippingFee   = (float)($inv['shipping_fee'] ?? 0.00);
-        $discountTotal = (float)($inv['discount_amount'] ?? 0.00);
+        $totalAmount     = (float)($inv['total_amount'] ?? 0.00);
+        if ($isVatApplicable) {
+            $vatableSales = isset($inv['vatable_sales']) ? (float)$inv['vatable_sales'] : round($totalAmount / 1.12, 2);
+            $vatAmount    = isset($inv['vat_amount']) ? (float)$inv['vat_amount'] : round($totalAmount - $vatableSales, 2);
+        } else {
+            $vatableSales = round($totalAmount, 2);
+            $vatAmount    = 0.00;
+        }
+        $shippingFee     = (float)($inv['shipping_fee'] ?? 0.00);
+        $discountTotal   = (float)($inv['discount_amount'] ?? 0.00);
+        $withholdIncome  = round((float)($inv['withhold_income'] ?? 0.00), 2);
+        $withholdBusVat  = round((float)($inv['withhold_bus_vat'] ?? 0.00), 2);
+        $withholdBusPt   = round((float)($inv['withhold_bus_pt'] ?? 0.00), 2);
+        $totalWithheld   = $withholdIncome + $withholdBusVat + $withholdBusPt;
 
         // BIR Formula: NetAmtPay = TotNetSalesAftDisct + VATAmt + OtherNonTaxCharge - Withholdings
-        $netAmtPay     = round($vatableSales + $vatAmount + $shippingFee, 2);
+        $netAmtPay       = round($vatableSales + $vatAmount + $shippingFee - $totalWithheld, 2);
+
+        $ptiOrPtu = trim($this->getSetting('pti_no', ''));
+        if ($ptiOrPtu === '') {
+            $ptiOrPtu = $this->getSetting('permit_no', 'CAS-POS-2026-00001');
+        }
 
         // CAS JSON Structure according to EIS JSON File format v2.01 / v2.2
         return [
             "CompInvoiceId"       => (string)$inv['invoice_number'],
             "IssueDtm"            => $issueDateFormatted,
             "EisUniqueId"         => $eisUniqueId,
-            "DocType"             => "01", // 01: Invoice (04 & 05 deleted under v2.3)
-            "TransClass"          => ($sellerType === '2' ? '04' : '01'), // 01: VATable, 04: Local Sales of RBE
+            "DocType"             => $docType, // 01: Invoice, 02: DM, 03: CM (04 & 05 deleted under v2.3)
+            "TransClass"          => $transClass, // 01: VATable, 02: Zero-Rated, 03: VAT-Exempt, 04: Local Sales of RBE
             "CorrYN"              => "N",
             "CorrectionCd"        => "",
             "PrevUniqueId"        => "",
-            "Rmk1"                => "BIR EIS e-invoice: " . $eisUniqueId,
+            "Rmk1"                => "EIS e-invoice: " . $eisUniqueId,
             "SellerInfo" => [
                 "Tin"        => $sellerTin,
                 "BranchCd"   => $sellerBranch,
@@ -333,12 +384,12 @@ class BirEisClient {
             "OtherTaxRev"         => 0.00,
             "TotNetSalesAftDisct" => round($vatableSales, 2),
             "VATAmt"              => round($vatAmount, 2),
-            "WithholdIncome"      => 0.00,
-            "WithholdBusVAT"      => 0.00,
-            "WithholdBusPT"       => 0.00,
+            "WithholdIncome"      => $withholdIncome,
+            "WithholdBusVAT"      => $withholdBusVat,
+            "WithholdBusPT"       => $withholdBusPt,
             "OtherNonTaxCharge"   => round($shippingFee, 2),
             "NetAmtPay"           => $netAmtPay,
-            "PtuNum"              => $this->getSetting('permit_no', 'CAS-POS-2026-00001')
+            "PtuNum"              => $ptiOrPtu
         ];
     }
 
@@ -682,17 +733,19 @@ class BirEisClient {
         $casPayload = $this->buildCasInvoiceJson($sampleInvoice);
         $scenarios  = [];
 
-        // Scenario 1: CAS JSON Format & Math Verification (v2.2 / v2.3 rules)
-        $mathCheck = abs(($casPayload['TotNetSalesAftDisct'] + $casPayload['VATAmt'] + $casPayload['OtherNonTaxCharge']) - $casPayload['NetAmtPay']) < 0.05;
-        $docTypeCheck = ($casPayload['DocType'] === '01');
-        $rbeCheck = in_array($casPayload['TransClass'], ['01', '02', '03', '04']);
+        // Scenario 1: CAS JSON Format & Math Verification (v2.2 / v2.3 + CWT rules)
+        $withheldTotal = $casPayload['WithholdIncome'] + $casPayload['WithholdBusVAT'] + $casPayload['WithholdBusPT'];
+        $expectedNet = $casPayload['TotNetSalesAftDisct'] + $casPayload['VATAmt'] + $casPayload['OtherNonTaxCharge'] - $withheldTotal;
+        $mathCheck = abs($expectedNet - $casPayload['NetAmtPay']) < 0.05;
+        $docTypeCheck = in_array($casPayload['DocType'], ['01', '02', '03'], true);
+        $rbeCheck = in_array($casPayload['TransClass'], ['01', '02', '03', '04'], true);
 
         $scenarios[] = [
             'id'          => 'EIS-TC-01',
-            'title'       => 'CAS Schema & Math Verification (Ver. 2.3)',
-            'description' => 'Validates 54-field CAS JSON structure, DocType 01, TransClass, and exact 12% VAT arithmetic.',
+            'title'       => 'CAS Schema & Math Check (v2.3)',
+            'description' => 'Checks CAS JSON fields, DocType, TransClass, CWT withholding math, and VAT arithmetic.',
             'status'      => ($mathCheck && $docTypeCheck && $rbeCheck) ? 'PASSED' : 'FAILED',
-            'details'     => "TotNetSalesAftDisct: PHP {$casPayload['TotNetSalesAftDisct']} | VAT: PHP {$casPayload['VATAmt']} | NetAmtPay: PHP {$casPayload['NetAmtPay']}"
+            'details'     => "Net Sales: PHP {$casPayload['TotNetSalesAftDisct']} | VAT: PHP {$casPayload['VATAmt']} | Withheld: PHP {$withheldTotal} | NetAmtPay: PHP {$casPayload['NetAmtPay']}"
         ];
 
         // Scenario 2: JWS Digital Signature Integrity (RFC 7515 RS256)
@@ -725,13 +778,14 @@ class BirEisClient {
         // Scenario 3: Cryptographic Cipher Test (RSA & AES-256-CBC)
         try {
             $testKey = "abcdefghijklmnopqrstuvwxyz012345";
-            $encRsa = $this->encryptRsa("test_auth_check", self::SANDBOX_PUBLIC_KEY);
+            $pubKey = $this->getPublicKey();
+            $encRsa = $this->encryptRsa("test_auth_check", $pubKey);
             $encAes = $this->encryptAes("test_aes_payload", $testKey);
             $decAes = $this->decryptAes($encAes, $testKey);
 
             $cryptoPass = (!empty($encRsa) && $decAes === "test_aes_payload");
             $cryptoStatus = $cryptoPass ? 'PASSED' : 'FAILED';
-            $cryptoDetail = 'RSA PKCS#1 v1.5 handshake encryption and AES-256-CBC encryption/decryption round-trip verified.';
+            $cryptoDetail = 'RSA PKCS#1 v1.5 handshake encryption and AES-256-CBC round-trip verified.';
         } catch (Exception $e) {
             $cryptoStatus = 'FAILED';
             $cryptoDetail = 'Crypto Suite Error: ' . $e->getMessage();

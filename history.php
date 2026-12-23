@@ -120,22 +120,16 @@ require_once __DIR__ . '/includes/header.php';
     <div>
         <div class="d-flex align-items-center gap-2 mb-1">
             <h2 class="fw-bold mb-0" style="letter-spacing: -0.02em;">Invoices Archive & Tax Reports</h2>
-            <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 rounded-pill" style="font-size:0.75rem;">
-                BIR 2550Q Audit Ready
-            </span>
         </div>
-        <p class="text-secondary small mb-0">Official sequential audit log of all issued BIR Annex A1 Sales Invoices across Shopee, Lazada, and TikTok Shop with automated 12% VAT reconciliation.</p>
+        <p class="text-secondary small mb-0">Sequential log of issued Sales Invoices across Shopee, Lazada, and TikTok Shop.</p>
     </div>
     <div class="d-flex flex-wrap gap-2">
         <button type="button" class="btn btn-sm px-3 py-2 rounded-pill fw-bold shadow-xs btn-header-csv" onclick="exportCsv()">
-            <i class="fa-solid fa-file-excel me-1"></i> Export BIR 2550Q CSV
+            <i class="fa-solid fa-file-excel me-1"></i> Export Sales CSV
         </button>
         <button type="button" class="btn btn-sm px-3 py-2 rounded-pill fw-bold shadow-xs btn-header-dl" onclick="downloadAllFiltered()">
             <i class="fa-solid fa-file-zipper me-1"></i> Download All Filtered ZIP
         </button>
-        <a href="<?= BASE_URL ?>index.php" class="btn btn-enterprise-primary btn-sm px-3 py-2 rounded-pill fw-bold shadow-xs">
-            <i class="fa-solid fa-plus me-1"></i> New Batch Upload
-        </a>
     </div>
 </div>
 
@@ -187,58 +181,60 @@ require_once __DIR__ . '/includes/header.php';
     </div>
 </div>
 <!-- Search & Filter Card -->
-<!-- Search & Filter Card -->
 <div class="app-card mb-4 filter-toolbar-card" style="overflow:hidden;">
     <input type="hidden" id="fPlatform" value="all">
-    <div class="d-flex align-items-stretch flex-wrap flex-lg-nowrap" style="min-height:52px;">
+    <div class="d-flex align-items-stretch flex-wrap flex-xl-nowrap" style="min-height:54px;">
 
-        <!-- Search Bar — grows to fill available space -->
-        <div class="d-flex align-items-center gap-2 px-4 flex-grow-1 filter-search-wrap" id="searchWrapper">
-            <i class="fa-solid fa-magnifying-glass" style="color:#94a3b8; font-size:0.88rem; flex-shrink:0;"></i>
+        <!-- Search Bar -->
+        <div class="d-flex align-items-center gap-2 px-3 px-md-4 flex-grow-1 filter-search-wrap" id="searchWrapper" style="border-right: 1px solid var(--border-color);">
+            <i class="fa-solid fa-magnifying-glass text-muted" style="font-size:0.88rem; flex-shrink:0;"></i>
             <input type="text" class="form-control border-0 p-0 fw-medium filter-search-input" id="fSearch"
-                placeholder="Search invoice number, order SN, or buyer name..."
+                placeholder="Search invoice #, order SN, buyer, or TIN..."
+                oninput="debouncedSearch()"
                 onkeyup="if(event.key==='Enter') applyFilters()"
-                style="box-shadow:none; font-size:0.875rem; background:transparent; width:100%;">
-            <button class="btn p-0 border-0 d-none" type="button" id="btnClearSearch" onclick="clearSearchFilter()"
-                style="line-height:1; flex-shrink:0; color:#94a3b8;">
+                style="box-shadow:none; font-size:0.86rem; background:transparent !important; width:100%;">
+            <button class="btn p-0 border-0 d-none text-muted" type="button" id="btnClearSearch" onclick="clearSearchFilter()" style="line-height:1; flex-shrink:0;">
                 <i class="fa-solid fa-circle-xmark" style="font-size:0.9rem;"></i>
             </button>
         </div>
 
-        <!-- Platform Pills — fixed, centered -->
-        <div class="d-flex align-items-center gap-1 px-3 flex-shrink-0 filter-platform-wrap" id="platformPillFilter">
-            <button type="button" class="filter-plat-btn btn btn-sm rounded-pill px-3 py-1 fw-semibold active"
-                data-platform="all" onclick="selectFilterPlatform('all')"
-                style="font-size:0.8rem; white-space:nowrap; transition:all 0.2s; letter-spacing:-0.01em;">
-                <i class="fa-solid fa-border-all me-1" style="font-size:0.75rem;"></i>All
+        <!-- Platform Pills -->
+        <div class="d-flex align-items-center gap-1 px-3 flex-shrink-0 filter-platform-wrap" id="platformPillFilter" style="border-right: 1px solid var(--border-color);">
+            <button type="button" class="filter-plat-btn active" data-platform="all" onclick="selectFilterPlatform('all')">
+                <i class="fa-solid fa-border-all me-1"></i>All
             </button>
-            <button type="button" class="filter-plat-btn btn btn-sm rounded-pill px-3 py-1 fw-semibold"
-                data-platform="Shopee" onclick="selectFilterPlatform('Shopee')"
-                style="font-size:0.8rem; white-space:nowrap; transition:all 0.2s; letter-spacing:-0.01em;">
-                <i class="fa-solid fa-bag-shopping me-1" style="color:#ee4d2d; font-size:0.75rem;"></i>Shopee
+            <button type="button" class="filter-plat-btn" data-platform="Shopee" onclick="selectFilterPlatform('Shopee')">
+                <i class="fa-solid fa-bag-shopping me-1" style="color:#ee4d2d;"></i>Shopee
             </button>
-            <button type="button" class="filter-plat-btn btn btn-sm rounded-pill px-3 py-1 fw-semibold"
-                data-platform="Lazada" onclick="selectFilterPlatform('Lazada')"
-                style="font-size:0.8rem; white-space:nowrap; transition:all 0.2s; letter-spacing:-0.01em;">
-                <i class="fa-solid fa-heart me-1" style="color:#1050d8; font-size:0.75rem;"></i>Lazada
+            <button type="button" class="filter-plat-btn" data-platform="Lazada" onclick="selectFilterPlatform('Lazada')">
+                <i class="fa-solid fa-heart me-1" style="color:#1050d8;"></i>Lazada
             </button>
-            <button type="button" class="filter-plat-btn btn btn-sm rounded-pill px-3 py-1 fw-semibold"
-                data-platform="TikTok Shop" onclick="selectFilterPlatform('TikTok Shop')"
-                style="font-size:0.8rem; white-space:nowrap; transition:all 0.2s; letter-spacing:-0.01em;">
-                <i class="fa-brands fa-tiktok me-1" style="font-size:0.75rem;"></i>TikTok
+            <button type="button" class="filter-plat-btn" data-platform="TikTok Shop" onclick="selectFilterPlatform('TikTok Shop')">
+                <i class="fa-brands fa-tiktok me-1"></i>TikTok
             </button>
         </div>
 
-        <!-- Date Range Picker — fixed width right -->
-        <div class="d-flex align-items-center gap-2 px-4 flex-shrink-0 filter-date-wrap" style="min-width:260px;">
-            <i class="fa-regular fa-calendar-days" style="color:#94a3b8; font-size:0.88rem; flex-shrink:0;"></i>
+        <!-- EIS Status Filter -->
+        <div class="d-flex align-items-center px-3 flex-shrink-0 filter-eis-wrap" style="border-right: 1px solid var(--border-color);">
+            <select class="form-select form-select-sm border-0 fw-semibold" id="fEisStatus" onchange="applyFilters()" style="background-color:transparent !important; box-shadow:none !important; min-width:130px;">
+                <option value="all">All EIS Status</option>
+                <option value="pending">Pending</option>
+                <option value="transmitted">Transmitted</option>
+                <option value="verified">Verified</option>
+                <option value="failed">Failed</option>
+            </select>
+        </div>
+
+        <!-- Date Range Picker -->
+        <div class="d-flex align-items-center gap-2 px-3 px-md-4 flex-shrink-0 filter-date-wrap" style="min-width:240px;">
+            <i class="fa-regular fa-calendar-days text-muted" style="font-size:0.88rem; flex-shrink:0;"></i>
             <div class="position-relative flex-grow-1">
                 <input type="text" class="form-control border-0 p-0 fw-semibold font-mono" id="fDateRange"
-                    placeholder="Select date range..."
+                    placeholder="All Dates"
                     readonly
-                    style="cursor:pointer; background:transparent; color:#374151; font-size:0.82rem; box-shadow:none; padding-right:1.4rem;">
-                <button class="btn border-0 p-0 d-none position-absolute" type="button" onclick="clearDateFilterAndApply()" id="btnClearDate"
-                    style="right:0; top:50%; transform:translateY(-50%); line-height:1; background:none; color:#94a3b8;">
+                    style="cursor:pointer; background:transparent !important; font-size:0.8rem; box-shadow:none !important; padding-right:1.4rem;">
+                <button class="btn border-0 p-0 d-none position-absolute text-muted" type="button" onclick="clearDateFilterAndApply()" id="btnClearDate"
+                    style="right:0; top:50%; transform:translateY(-50%); line-height:1; background:none;">
                     <i class="fa-solid fa-circle-xmark" style="font-size:0.82rem;"></i>
                 </button>
             </div>
@@ -254,42 +250,39 @@ require_once __DIR__ . '/includes/header.php';
 <div class="app-card overflow-hidden mb-4">
     <div class="card-header-modern flex-wrap gap-2">
         <div class="d-flex align-items-center gap-2">
-            <h5 class="mb-0 fw-bold fs-6">Registered Invoices</h5>
+            <h5 class="mb-0 fw-bold fs-6">Issued Invoices</h5>
             <span class="badge bg-secondary-subtle text-secondary rounded-pill" id="archiveCountBadge">0 records</span>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
             <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-bold" onclick="transmitSelectedToEis()" id="btnTransmitHeader" style="display:none;">
                 <i class="fa-solid fa-cloud-arrow-up me-1"></i> Transmit (<span id="hdrSelCount">0</span>)
             </button>
-            <button type="button" class="btn btn-sm btn-outline-dark rounded-pill px-3 fw-bold" onclick="syncBirEisStatus()" title="Poll status for transmitted invoices from BIR Gateway">
-                <i class="fa-solid fa-arrows-rotate me-1"></i> Sync BIR EIS
+            <button type="button" class="btn btn-sm btn-outline-dark rounded-pill px-3 fw-bold" onclick="syncBirEisStatus()" title="Check status for transmitted invoices">
+                <i class="fa-solid fa-arrows-rotate me-1"></i> Sync EIS Status
             </button>
             <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" onclick="selectAllOnCurrentPage(true)">Select Page</button>
             <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" onclick="clearSelection()">Deselect All</button>
         </div>
     </div>
     <div class="table-responsive">
-        <table class="table table-modern align-middle mb-0" style="font-size:0.84rem;">
+        <table class="table table-modern history-table align-middle mb-0" style="font-size:0.83rem;">
             <thead>
                 <tr>
-                    <th width="40" class="text-center">
+                    <th width="36" class="text-center">
                         <input type="checkbox" class="form-check-input" id="thCheckAll" onchange="toggleSelectAllCurrentPage(this.checked)" title="Select all on this page">
                     </th>
-                    <th width="135">Invoice #</th>
-                    <th width="90">Platform</th>
-                    <th width="145">Order SN</th>
-                    <th>Buyer Name & TIN</th>
-                    <th width="95">Date Issued</th>
-                    <th width="100" class="text-end">Vatable Sales</th>
-                    <th width="90" class="text-end">12% VAT</th>
-                    <th width="100" class="text-end">Total Amount</th>
-                    <th width="115" class="text-center">BIR EIS Status</th>
-                    <th width="115" class="text-center">Actions</th>
+                    <th>Invoice &amp; Date</th>
+                    <th>Order &amp; Channel</th>
+                    <th>Buyer &amp; TIN</th>
+                    <th class="text-end">Tax Breakdown</th>
+                    <th class="text-end">Total</th>
+                    <th class="text-center">EIS Status</th>
+                    <th class="text-center">Actions</th>
                 </tr>
             </thead>
             <tbody id="historyTbody">
                 <tr>
-                    <td colspan="11" class="text-center py-5 text-secondary">
+                    <td colspan="8" class="text-center py-5 text-secondary">
                         <i class="fa-solid fa-spinner fa-spin fs-4 text-primary mb-2 d-block"></i> Loading invoice archive...
                     </td>
                 </tr>
@@ -353,7 +346,7 @@ require_once __DIR__ . '/includes/header.php';
                 <div class="d-flex align-items-center gap-2">
                     <i class="fa-solid fa-file-code text-warning fs-5"></i>
                     <div>
-                        <h6 class="modal-title fw-bold mb-0" id="casJsonModalTitle">BIR CAS e-Invoice JSON (Ver. 2.3)</h6>
+                        <h6 class="modal-title fw-bold mb-0" id="casJsonModalTitle">Invoice CAS JSON</h6>
                         <span class="text-white-50 small" id="casJsonModalSub"></span>
                     </div>
                 </div>
@@ -417,8 +410,8 @@ function initDateRangePicker() {
         }
     });
 
-    // Apply today as default immediately and load records
-    setDateFilter(todayStr, todayStr);
+    // Default to All Dates so existing invoices are immediately visible
+    clearDateRange();
     loadHistory(1);
 
     $('#fDateRange').on('apply.daterangepicker', function(ev, picker) {
@@ -431,15 +424,12 @@ function initDateRangePicker() {
     $('#fDateRange').on('cancel.daterangepicker', function() {
         clearDateFilterAndApply();
     });
+}
 
-    $('#fDateRange').on('show.daterangepicker', function() {
-        $(this).closest('div').css('border-right-color', '#2563eb');
-    });
-    $('#fDateRange').on('hide.daterangepicker', function() {
-        if (!$('#fStart').val()) {
-            $(this).closest('div').css('border-right-color', '#e2e8f0');
-        }
-    });
+let searchDebounceTimer = null;
+function debouncedSearch() {
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = setTimeout(() => applyFilters(), 300);
 }
 
 function setDateFilter(start, end) {
@@ -459,9 +449,10 @@ function setDateFilter(start, end) {
 }
 
 function clearDateRange() {
-    // Reset to today (not blank) — the default state is "today"
-    const todayStr = moment().format('YYYY-MM-DD');
-    setDateFilter(todayStr, todayStr);
+    $('#fDateRange').val('All Dates');
+    $('#fStart').val('');
+    $('#fEnd').val('');
+    $('#btnClearDate').addClass('d-none');
 }
 
 function applyFilters() {
@@ -479,8 +470,10 @@ function resetFilters() {
     $('#fSearch').val('');
     $('#btnClearSearch').addClass('d-none');
     $('#fPlatform').val('all');
+    $('#fEisStatus').val('all');
     clearDateRange();
-    selectFilterPlatform('all');
+    $('.filter-plat-btn').removeClass('active');
+    $('.filter-plat-btn[data-platform="all"]').addClass('active');
     currentPage = 1;
     loadHistory(1);
 }
@@ -515,6 +508,7 @@ function loadHistory(page) {
     currentPage = page || currentPage || 1;
     const s = $('#fSearch').val() || '';
     const plat = $('#fPlatform').val() || 'all';
+    const eisStat = $('#fEisStatus').val() || 'all';
     const start = $('#fStart').val() || '';
     const end = $('#fEnd').val() || '';
 
@@ -523,12 +517,13 @@ function loadHistory(page) {
         per_page: currentPerPage,
         search: s,
         platform: plat,
+        eis_status: eisStat,
         start_date: start,
         end_date: end
     });
 
     const tbody = $('#historyTbody');
-    tbody.html('<tr><td colspan="10" class="text-center py-5 text-secondary"><i class="fa-solid fa-spinner fa-spin fs-4 text-primary mb-2 d-block"></i> Loading invoices...</td></tr>');
+    tbody.html('<tr><td colspan="8" class="text-center py-5 text-secondary"><i class="fa-solid fa-spinner fa-spin fs-4 text-primary mb-2 d-block"></i> Loading invoices...</td></tr>');
 
     fetch(window.BASE_URL + 'api/history.php?' + p.toString())
     .then(r => r.json())
@@ -553,11 +548,11 @@ function loadHistory(page) {
             syncHeaderCheckbox();
             updateBatchFloatingBar();
         } else {
-            tbody.html(`<tr><td colspan="10" class="text-center py-5 text-danger">${data.error}</td></tr>`);
+            tbody.html(`<tr><td colspan="8" class="text-center py-5 text-danger">${data.error}</td></tr>`);
         }
     })
     .catch(err => {
-        tbody.html(`<tr><td colspan="10" class="text-center py-5 text-danger">${err.message}</td></tr>`);
+        tbody.html(`<tr><td colspan="8" class="text-center py-5 text-danger">${err.message}</td></tr>`);
     });
 }
 
@@ -570,7 +565,13 @@ function renderTableRows(invoices) {
     tbody.empty();
 
     if (!invoices.length) {
-        tbody.append('<tr><td colspan="11" class="text-center py-5 text-secondary"><i class="fa-solid fa-folder-open fs-3 text-muted mb-2 d-block"></i>No matching invoices found in archive.</td></tr>');
+        tbody.append(`<tr><td colspan="8" class="text-center py-5 text-secondary">
+            <i class="fa-solid fa-folder-open fs-3 text-muted mb-2 d-block"></i>
+            <div class="mb-2">No matching invoices found in archive.</div>
+            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" onclick="resetFilters()">
+                <i class="fa-solid fa-arrow-rotate-left me-1"></i> Reset Filters
+            </button>
+        </td></tr>`);
         return;
     }
 
@@ -604,30 +605,39 @@ function renderTableRows(invoices) {
             eisBadge = `<span class="badge rounded-pill px-2 py-1" style="background:#fefce8; color:#a16207; border:1px solid #fde047; font-size:0.72rem;"><i class="fa-solid fa-clock me-1"></i>Pending</span>`;
         }
 
+        const cwt = Number(inv.withhold_income || 0);
+
         tbody.append(`
             <tr data-id="${inv.id}" class="${isChecked ? 'table-active' : ''}">
                 <td class="text-center">
                     <input type="checkbox" class="form-check-input inv-row-chk" value="${inv.id}" ${isChecked ? 'checked' : ''} onchange="toggleInvoiceSelection(${inv.id}, this.checked)">
                 </td>
                 <td>
-                    <span class="badge bg-primary-subtle text-primary font-mono fw-bold rounded-pill px-2 py-1" style="font-size:0.75rem;">
-                        ${escapeHtml(inv.invoice_number)}
-                    </span>
+                    <div>
+                        <span class="badge bg-primary-subtle text-primary font-mono fw-bold rounded-pill px-2 py-1" style="font-size:0.74rem;">
+                            ${escapeHtml(inv.invoice_number)}
+                        </span>
+                    </div>
+                    <div class="text-muted font-mono mt-1" style="font-size:0.72rem;">${escapeHtml(inv.issue_date)}</div>
                 </td>
-                <td>${platformBadge}</td>
-                <td class="font-mono fw-semibold text-dark">${escapeHtml(inv.order_sn)}</td>
                 <td>
-                    <div class="fw-bold">${escapeHtml(inv.buyer_name)}</div>
-                    <div class="text-secondary font-mono text-nowrap" style="font-size:0.72rem;"><i class="fa-solid fa-id-card me-1"></i>TIN: ${escapeHtml(inv.buyer_tin)}</div>
+                    <div class="font-mono fw-semibold text-dark" style="font-size:0.8rem;">${escapeHtml(inv.order_sn)}</div>
+                    <div class="mt-1">${platformBadge}</div>
                 </td>
-                <td class="text-secondary font-mono">${escapeHtml(inv.issue_date)}</td>
-                <td class="text-end font-mono">₱${Number(inv.vatable_sales).toFixed(2)}</td>
-                <td class="text-end font-mono fw-semibold" style="color:#b45309;">₱${Number(inv.vat_amount).toFixed(2)}</td>
-                <td class="text-end font-mono fw-bold text-dark">₱${Number(inv.total_amount).toFixed(2)}</td>
+                <td>
+                    <div class="fw-bold text-truncate" style="max-width:210px;" title="${escapeHtml(inv.buyer_name)}">${escapeHtml(inv.buyer_name)}</div>
+                    <div class="text-secondary font-mono text-nowrap" style="font-size:0.71rem;">TIN: ${escapeHtml(inv.buyer_tin)}</div>
+                </td>
+                <td class="text-end font-mono" style="font-size:0.75rem;">
+                    <div>Net: ₱${Number(inv.vatable_sales).toLocaleString('en-US', {minimumFractionDigits: 2})}</div>
+                    <div class="fw-semibold" style="color:#b45309;">VAT: ₱${Number(inv.vat_amount).toLocaleString('en-US', {minimumFractionDigits: 2})}</div>
+                    ${cwt > 0 ? `<div class="text-danger">CWT: -₱${cwt.toLocaleString('en-US', {minimumFractionDigits: 2})}</div>` : ''}
+                </td>
+                <td class="text-end font-mono fw-bold text-dark">₱${Number(inv.total_amount).toLocaleString('en-US', {minimumFractionDigits: 2})}</td>
                 <td class="text-center">${eisBadge}</td>
                 <td class="text-center">
                     <div class="action-btn-group">
-                        <button type="button" class="action-btn action-btn-view action-btn-icon-only text-danger" title="Preview BIR CAS JSON" onclick="viewCasJson(${inv.id})">
+                        <button type="button" class="action-btn action-btn-view action-btn-icon-only text-danger" title="Preview CAS JSON" onclick="viewCasJson(${inv.id})">
                             <i class="fa-solid fa-file-code"></i>
                         </button>
                         <a href="${viewUrl}" target="_blank" class="action-btn action-btn-view" title="Preview / Print PDF">
@@ -782,8 +792,8 @@ let currentCasJsonStr = '';
 
 function viewCasJson(invId) {
     Swal.fire({
-        title: 'Generating BIR CAS JSON...',
-        text: 'Formatting 54-field CAS schema per BIR EIS Pilot v2.3...',
+        title: 'Generating CAS JSON...',
+        text: 'Formatting invoice payload...',
         allowOutsideClick: false,
         didOpen: () => Swal.showLoading()
     });
@@ -1044,27 +1054,8 @@ function exportCsv() {
 
 function selectFilterPlatform(plat) {
     $('#fPlatform').val(plat);
-
-    // Reset all to inactive state
-    $('.filter-plat-btn').each(function() {
-        const p = $(this).data('platform');
-        $(this).attr('style', 'font-size:0.82rem; transition: all 0.18s;');
-        $(this).css({ background: 'transparent', color: '#64748b', border: 'none', fontWeight: '600' });
-    });
-
-    // Activate selected
-    const btn = $(`.filter-plat-btn[data-platform="${plat}"]`);
-    btn.addClass('active');
-    if (plat === 'Shopee') {
-        btn.css({ background: '#fff1ee', color: '#ee4d2d', border: '1.5px solid rgba(238,77,45,0.25)' });
-    } else if (plat === 'Lazada') {
-        btn.css({ background: '#eff6ff', color: '#1050d8', border: '1.5px solid rgba(16,80,216,0.25)' });
-    } else if (plat === 'TikTok Shop') {
-        btn.css({ background: '#f1f5f9', color: '#18181b', border: '1.5px solid rgba(24,24,27,0.2)' });
-    } else {
-        btn.css({ background: '#ffffff', color: '#0f172a', border: '1.5px solid #e2e8f0', boxShadow: '0 1px 4px rgba(15,23,42,0.08)' });
-    }
-
+    $('.filter-plat-btn').removeClass('active');
+    $(`.filter-plat-btn[data-platform="${plat}"]`).addClass('active');
     applyFilters();
 }
 </script>

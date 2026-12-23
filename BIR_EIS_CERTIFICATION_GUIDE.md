@@ -9,16 +9,17 @@
 
 ## 1. Executive Summary: How BIR EIS Certification Works
 
-Under **Revenue Regulations (RR) No. 8-2022**, **RR No. 9-2022**, and the **Ease of Paying Taxes (EOPT) Act (RA 11976)**:
-1. The BIR evaluates your system by testing **live API payload transmissions** against the BIR EIS Sandbox (`https://eis-cert.bir.gov.ph`).
-2. Transmitted data must strictly comply with the **54-field Computerized Accounting System (CAS) JSON Schema** (`classes/BirEisClient.php`).
-3. Transmission is secured by a **3-tier cryptographic protocol**:
-   - **Transport**: HMAC-SHA256 authenticated HTTP headers.
-   - **Handshake**: Hybrid RSA-2048 encryption for dynamic 6-hour AES-256 session key exchange.
-   - **Document Integrity**: JWS (`RS256`) digital signature per invoice, followed by AES-256-CBC payload encryption.
+Under **RR No. 8-2022**, **RR No. 9-2022**, **EOPT Act (RA 11976)**, **CREATE MORE Act (RA 12066)**, **RR No. 11-2025 / RR No. 26-2025**, **RMC No. 98-2026**, and **RMC No. 112-2026**:
+1. Covered taxpayers (Large Taxpayers, E-commerce businesses, CAS/CBA users) must issue structured electronic invoices by **December 31, 2026**.
+2. A **Permit to Issue (PTI) Electronic Invoice** must be secured from your RDO / LT Office before issuing e-invoices (separate from CAS PTU / AC), followed by **EIS Certification** within 6 months of PTI issuance.
+3. Buyer e-invoice issuance (Sec. 237) and direct electronic sales reporting to the BIR (Sec. 237-A) are treated as separate compliance tracks (**RMC No. 98-2026**).
+4. **Creditable Withholding Tax (CWT)** must be shown as a separate line item (`WithholdIncome` / `Less: CWT`) on applicable B2B transactions by **December 31, 2026** (**RR No. 006-2026** & **RMC No. 112-2026**).
+5. The BIR evaluates API transmissions against the EIS Sandbox (`https://eis-cert.bir.gov.ph`) using the **54-field CAS JSON Schema** (`classes/BirEisClient.php`) and 3-tier cryptography (HMAC-SHA256 headers, RSA-2048 handshake + AES-256-CBC session encryption, JWS `RS256` payload signing).
 
-> **System Status:**  
-> Your E-Invoice portal is now **fully equipped with native PHP OpenSSL engines** implementing the exact BIR Pilot v2.3 and CAS JSON v2.2 specifications without requiring third-party cloud intermediaries.
+> **System Notes:**
+> - **CWT & TransClass:** `BirEisClient.php` and `ShopeeInvoicePDF.php` support `WithholdIncome`, `TransClass` (`01` VATable, `02` Zero-Rated, `03` Exempt, `04` RBE), and `pti_no`.
+> - **Production Cutover:** When switching `eis_env` to `production`, configure the **BIR Production 2048-bit RSA Public Key** in Settings.
+> - **Downtime Protocol (RMC No. 98-2026):** Keep BIR-authorized manual invoices available for outages/system downtime and reconcile them once systems recover.
 
 ---
 
@@ -111,26 +112,25 @@ sequenceDiagram
 
 ### Step 1: Configure Credentials in Settings
 1. Open the portal and navigate to **Settings** (`settings.php`).
-2. Under **BIR Tax Profile**, ensure your registered Business Name, TIN, Branch Code, and Seller Type are correct.
-3. Under **BIR EIS Gateway Configuration**:
+2. Under **Business & Tax**, verify your registered Business Name, TIN, Branch Code, and Seller Type.
+3. Under **Invoice Series & Permits**, enter your **PTI No. (Permit to Issue)** alongside your PTU/CAS-ACN and prefixes.
+4. Under **EIS Gateway**:
    - Set Gateway Status to **Enabled**.
-   - Select **Sandbox** (`https://eis-cert.bir.gov.ph`).
-   - Enter your **EIS Cert No. (Accreditation ID)**, **User ID**, and **Password**.
-   - Enter your **Application ID** and **Application Secret Key**.
-   - Enter your **Key-Pair ID (`kid`)** and paste your **RSA Private Key PEM**.
-4. Click **Save Tax & EIS Settings**.
+   - Select **Sandbox** (`https://eis-cert.bir.gov.ph`) for testing, or **Production** (`https://eis.bir.gov.ph`) with your **Production BIR RSA Public Key** once live.
+   - Enter your **Accreditation ID**, **User ID**, **Password**, **Application ID**, **Application Secret Key**, **Key-Pair ID (`kid`)**, and **RSA Private Key PEM**.
+5. Click **Save Settings**.
 
-### Step 2: Run the Built-in Self-Test Suite
-1. Click **Run BIR EIS Sandbox Self-Test** on the Settings page.
-2. The system executes all 4 automated diagnostic scenarios:
-   - **EIS-TC-01**: CAS Schema 54-field structure & 12% VAT math validation.
-   - **EIS-TC-02**: JWS (`RS256`) digital signature generation test.
-   - **EIS-TC-03**: RSA & AES-256-CBC cipher round-trip test.
-   - **EIS-TC-04**: Live gateway handshake with `https://eis-cert.bir.gov.ph/api/authentication`.
-3. You can click **Copy BIR JSON Payload** to inspect the generated CAS JSON.
+### Step 2: Run the EIS Connection & Payload Check
+1. Click **Run EIS Self-Test** on the EIS Gateway tab in Settings.
+2. The system checks:
+   - **EIS-TC-01**: CAS Schema structure, CWT math, and VAT arithmetic.
+   - **EIS-TC-02**: JWS (`RS256`) digital signature generation.
+   - **EIS-TC-03**: RSA & AES-256-CBC cipher round-trip.
+   - **EIS-TC-04**: Live gateway handshake with `/api/authentication`.
+3. You can click **Copy JSON Payload** to inspect the generated CAS JSON.
 
-### Step 3: Transmit Live Test Invoices & Sync Status
-1. Navigate to **Invoices History** (`history.php`).
+### Step 3: Transmit Test Invoices & Sync Status
+1. Navigate to **Invoices** (`history.php`).
 2. Select up to 100 invoices using the table checkboxes.
-3. Click **Transmit to BIR EIS**. The portal will digitally sign, encrypt, and submit the batch.
-4. After a few minutes, click **Sync BIR EIS** to poll the gateway for validation results (`SUC001`).
+3. Click **Transmit to EIS**. The portal will sign, encrypt, and submit the batch.
+4. Click **Sync Status** to poll the gateway for validation results (`SUC001`).

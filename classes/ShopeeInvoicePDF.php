@@ -28,6 +28,43 @@ class ShopeeInvoicePDF extends FPDF {
 
         $platform = !empty($this->invoiceData['platform_name']) ? $this->invoiceData['platform_name'] : (!empty($this->invoiceData['platform']) ? $this->invoiceData['platform'] : 'Shopee');
         $this->theme = $this->resolvePlatformTheme($platform);
+
+        $accentMode = $this->storeInfo['invoice_accent_mode'] ?? 'platform';
+        if ($accentMode === 'brand' || $accentMode === 'custom') {
+            $r = 225; $g = 29; $b = 42;
+            if ($accentMode === 'custom') {
+                $hex = ltrim(trim($this->storeInfo['invoice_custom_color'] ?? '#e11d2a'), '#');
+                if (preg_match('/^[0-9a-fA-F]{6}$/', $hex)) {
+                    $r = hexdec(substr($hex, 0, 2));
+                    $g = hexdec(substr($hex, 2, 2));
+                    $b = hexdec(substr($hex, 4, 2));
+                }
+            }
+            $lr = (int)round($r + (255 - $r) * 0.92);
+            $lg = (int)round($g + (255 - $g) * 0.92);
+            $lb = (int)round($b + (255 - $b) * 0.92);
+            $br = (int)round($r + (255 - $r) * 0.68);
+            $bg = (int)round($g + (255 - $g) * 0.68);
+            $bb = (int)round($b + (255 - $b) * 0.68);
+
+            $this->theme['primary']       = [$r, $g, $b];
+            $this->theme['primary_dark']  = [(int)($r * 0.78), (int)($g * 0.78), (int)($b * 0.78)];
+            $this->theme['accent']        = [$r, $g, $b];
+            $this->theme['light_bg']      = [$lr, $lg, $lb];
+            $this->theme['zebra_bg']      = [(int)round($r + (255 - $r) * 0.96), (int)round($g + (255 - $g) * 0.96), (int)round($b + (255 - $b) * 0.96)];
+            $this->theme['border']        = [$br, $bg, $bb];
+            $this->theme['border_accent'] = [$br, $bg, $bb];
+            $this->theme['pill_bg']       = [$lr, $lg, $lb];
+            $this->theme['pill_border']   = [$r, $g, $b];
+            $this->theme['pill_text']     = [$r, $g, $b];
+            $this->theme['due_bar_bg']    = [$r, $g, $b];
+            $this->theme['ribbon_colors'] = [
+                [$r, $g, $b, 70],
+                [$br, $bg, $bb, 42],
+                [245, 158, 11, 30],
+                [15, 23, 42, 40]
+            ];
+        }
     }
 
     /**
@@ -42,7 +79,7 @@ class ShopeeInvoicePDF extends FPDF {
             return [
                 'platform_key'  => 'lazada',
                 'display_name'  => 'Lazada',
-                'badge_label'   => '[ LAZADA VERIFIED STORE ORDER ]',
+                'badge_label'   => 'LAZADA ORDER',
                 'order_label'   => 'LAZADA ORDER NO: ',
                 'primary'       => [15, 86, 250],    // #0F56FA - Lazada Royal Blue
                 'primary_dark'  => [10, 59, 179],   // #0A3BB3
@@ -76,7 +113,7 @@ class ShopeeInvoicePDF extends FPDF {
             return [
                 'platform_key'  => 'tiktok',
                 'display_name'  => 'TikTok Shop',
-                'badge_label'   => '[ TIKTOK SHOP OFFICIAL ORDER ]',
+                'badge_label'   => 'TIKTOK SHOP ORDER',
                 'order_label'   => 'TIKTOK SHOP ORDER ID: ',
                 'primary'       => [18, 18, 20],    // #121214 - Pitch Onyx Black
                 'primary_dark'  => [0, 0, 0],       // Pure Black
@@ -110,7 +147,7 @@ class ShopeeInvoicePDF extends FPDF {
         return [
             'platform_key'  => 'shopee',
             'display_name'  => 'Shopee',
-            'badge_label'   => '[ SHOPEE VERIFIED STORE ORDER ]',
+            'badge_label'   => 'SHOPEE ORDER',
             'order_label'   => 'SHOPEE ORDER SN: ',
             'primary'       => [238, 77, 45],   // #EE4D2D - Signature Shopee Orange
             'primary_dark'  => [196, 52, 23],   // #C43417 - Deep Shopee Rust
@@ -169,23 +206,19 @@ class ShopeeInvoicePDF extends FPDF {
         $pageWidth    = 182; // 210 - 28
 
         // ══════════════════════════════════════════════════════════════
-        // 0. PLATFORM SIGNATURE TOP ACCENT RIBBON (Y = 12 to 14.8)
+        // 0. MINIMAL TOP ACCENT HAIRLINE (Y = 12 to 12.8)
         // ══════════════════════════════════════════════════════════════
-        $currRibbonX = $pageLeft;
-        foreach ($t['ribbon_colors'] as $rc) {
-            $this->SetFillColor($rc[0], $rc[1], $rc[2]);
-            $this->Rect($currRibbonX, 12, $rc[3], 2.8, 'F');
-            $currRibbonX += $rc[3];
-        }
+        $this->SetFillColor($t['primary'][0], $t['primary'][1], $t['primary'][2]);
+        $this->Rect($pageLeft, 12, $pageWidth, 0.8, 'F');
 
         // ══════════════════════════════════════════════════════════════
         // 1. SELLER BRAND IDENTITY & OFFICIAL INVOICE HEADER (Y = 17 to 42)
         // ══════════════════════════════════════════════════════════════
-        // Logo (Left side) - Retaining Invoice PRO demo logo
+        $showLogo = ($this->storeInfo['invoice_show_logo'] ?? '1') === '1';
         $logoPath = __DIR__ . '/../assets/img/logo-horizontal.png';
-        if (file_exists($logoPath)) {
+        if ($showLogo && file_exists($logoPath)) {
             $this->Image($logoPath, $pageLeft, 17.5, 48);
-        } else {
+        } elseif ($showLogo) {
             $this->SetXY($pageLeft, 18);
             $this->SetFont('Helvetica', 'B', 15);
             $this->SetTextColor($t['primary'][0], $t['primary'][1], $t['primary'][2]);
@@ -195,18 +228,18 @@ class ShopeeInvoicePDF extends FPDF {
             $this->Cell(48, 4, 'RACE-SPEC PERFORMANCE', 0, 1, 'L');
         }
 
-        // Seller Registered Business Details (Middle: X = 66 to 123)
-        $sellerInfoX = 66;
+        // Seller Registered Business Details (Middle: X = 66 to 123, or X = 14 if logo hidden)
+        $sellerInfoX = $showLogo ? 66 : $pageLeft;
         $this->SetXY($sellerInfoX, 17);
         $this->SetFont('Helvetica', 'B', 8.5);
         $this->SetTextColor($navyDark[0], $navyDark[1], $navyDark[2]);
         $storeName = !empty($this->storeInfo['store_name']) ? strtoupper($this->storeInfo['store_name']) : 'ELLA MOTOR PARTS';
         $this->Cell(58, 3.8, $this->t(substr($storeName, 0, 38)), 0, 1, 'L');
 
-        // Store Tagline in Platform Accent Color
+        // Store Tagline (Neutral Slate)
         $this->SetX($sellerInfoX);
         $this->SetFont('Helvetica', 'B', 7.5);
-        $this->SetTextColor($t['primary'][0], $t['primary'][1], $t['primary'][2]);
+        $this->SetTextColor($textMuted[0], $textMuted[1], $textMuted[2]);
         $storeTagline = !empty($this->storeInfo['store_tagline']) ? strtoupper($this->storeInfo['store_tagline']) : 'MOTORCYCLE PARTS, ACCESSORIES & RACE-SPEC';
         $this->Cell(58, 3.4, $this->t(substr($storeTagline, 0, 42)), 0, 1, 'L');
 
@@ -241,15 +274,20 @@ class ShopeeInvoicePDF extends FPDF {
         $headerRightX = 124;
         $headerRightW = 72;
 
+        $invTitle = trim($this->storeInfo['invoice_title'] ?? '');
+        if ($invTitle === '') $invTitle = 'SALES INVOICE';
+        $invSub = trim($this->storeInfo['invoice_subtitle'] ?? '');
+        if ($invSub === '') $invSub = 'ELECTRONIC SALES INVOICE';
+
         $this->SetXY($headerRightX, 16);
         $this->SetFont('Helvetica', 'B', 20);
         $this->SetTextColor($navyDark[0], $navyDark[1], $navyDark[2]);
-        $this->Cell($headerRightW, 6.5, 'SALES INVOICE', 0, 1, 'R');
+        $this->Cell($headerRightW, 6.5, $this->t(strtoupper($invTitle)), 0, 1, 'R');
 
         $this->SetXY($headerRightX, 22.8);
         $this->SetFont('Helvetica', 'B', 7.2);
         $this->SetTextColor($textMuted[0], $textMuted[1], $textMuted[2]);
-        $this->Cell($headerRightW, 3.2, 'BIR ANNEX A1 & RR 7-2024 COMPLIANT', 0, 1, 'R');
+        $this->Cell($headerRightW, 3.2, $this->t(strtoupper($invSub)), 0, 1, 'R');
 
         // Platform Verified Badge
         $this->SetXY($headerRightX, 26.5);
@@ -257,21 +295,21 @@ class ShopeeInvoicePDF extends FPDF {
         $this->SetTextColor($t['primary'][0], $t['primary'][1], $t['primary'][2]);
         $this->Cell($headerRightW, 3.5, $t['badge_label'], 0, 1, 'R');
 
-        // Platform Themed Invoice Number Container
+        // Clean Neutral Invoice Number Container
         $invNo = $this->invoiceData['invoice_number'] ?? 'SI-SHP-2026-00001';
         $pillBoxX = 124;
         $pillBoxY = 30.5;
         $pillBoxW = 72;
         $pillBoxH = 7.5;
 
-        $this->SetFillColor($t['pill_bg'][0], $t['pill_bg'][1], $t['pill_bg'][2]);
-        $this->SetDrawColor($t['pill_border'][0], $t['pill_border'][1], $t['pill_border'][2]);
-        $this->SetLineWidth(0.4);
+        $this->SetFillColor(248, 250, 252);
+        $this->SetDrawColor(203, 213, 225);
+        $this->SetLineWidth(0.35);
         $this->Rect($pillBoxX, $pillBoxY, $pillBoxW, $pillBoxH, 'DF');
 
         $this->SetXY($pillBoxX, $pillBoxY + 0.9);
         $this->SetFont('Helvetica', 'B', 10);
-        $this->SetTextColor($t['pill_text'][0], $t['pill_text'][1], $t['pill_text'][2]);
+        $this->SetTextColor($navyDark[0], $navyDark[1], $navyDark[2]);
         $this->Cell($pillBoxW, 5.8, $this->t('Invoice No: ' . $invNo), 0, 1, 'C');
 
         // ══════════════════════════════════════════════════════════════
@@ -281,20 +319,24 @@ class ShopeeInvoicePDF extends FPDF {
         $this->SetY($transY);
         $this->SetX($pageLeft);
 
-        // Checkboxes: Cash Sales (Checked) & Charge Sales (Unchecked)
-        $this->SetFont('ZapfDingbats', '', 8.5);
-        $this->SetDrawColor($borderColor[0], $borderColor[1], $borderColor[2]);
-        $this->SetTextColor($t['primary'][0], $t['primary'][1], $t['primary'][2]);
-        $this->Cell(4.5, 4.5, chr(52), 1, 0, 'C'); // Checked mark
-        $this->SetFont('Helvetica', 'B', 8.2);
-        $this->SetTextColor($navyDark[0], $navyDark[1], $navyDark[2]);
-        $this->Cell(27, 4.5, ' CASH SALES', 0, 0, 'L');
+        // Checkboxes: Cash Sales / Charge Sales
+        if (($this->storeInfo['invoice_show_sale_type'] ?? '1') === '1') {
+            $isCharge = strtoupper(trim($this->storeInfo['invoice_sale_type'] ?? 'CASH')) === 'CHARGE';
+            $this->SetFont('ZapfDingbats', '', 8.5);
+            $this->SetDrawColor($borderColor[0], $borderColor[1], $borderColor[2]);
+            $this->SetTextColor($navyDark[0], $navyDark[1], $navyDark[2]);
+            $this->Cell(4.5, 4.5, $isCharge ? '' : chr(52), 1, 0, 'C');
+            $this->SetFont('Helvetica', 'B', 8.2);
+            $this->SetTextColor($isCharge ? $textMuted[0] : $navyDark[0], $isCharge ? $textMuted[1] : $navyDark[1], $isCharge ? $textMuted[2] : $navyDark[2]);
+            $this->Cell(27, 4.5, ' CASH SALES', 0, 0, 'L');
 
-        $this->SetFont('ZapfDingbats', '', 8.5);
-        $this->Cell(4.5, 4.5, '', 1, 0, 'C'); // Unchecked
-        $this->SetFont('Helvetica', 'B', 8.2);
-        $this->SetTextColor($textMuted[0], $textMuted[1], $textMuted[2]);
-        $this->Cell(30, 4.5, ' CHARGE SALES', 0, 0, 'L');
+            $this->SetFont('ZapfDingbats', '', 8.5);
+            $this->SetTextColor($navyDark[0], $navyDark[1], $navyDark[2]);
+            $this->Cell(4.5, 4.5, $isCharge ? chr(52) : '', 1, 0, 'C');
+            $this->SetFont('Helvetica', 'B', 8.2);
+            $this->SetTextColor($isCharge ? $navyDark[0] : $textMuted[0], $isCharge ? $navyDark[1] : $textMuted[1], $isCharge ? $navyDark[2] : $textMuted[2]);
+            $this->Cell(30, 4.5, ' CHARGE SALES', 0, 0, 'L');
+        }
 
         // Issue Date (Right Aligned with clean underline)
         $issueDate = $this->invoiceData['issue_date'] ?? date('Y-m-d');
@@ -316,60 +358,57 @@ class ShopeeInvoicePDF extends FPDF {
         $this->SetFont('Helvetica', '', 8.0);
         $addrWidth = $this->GetStringWidth($this->t($buyerAddr));
         $addrLines = max(1, ceil($addrWidth / 144));
-        $soldToBoxHeight = max(26.0, 14.5 + ($addrLines * 4.0));
+        $soldToBoxHeight = max(19.0, 14.5 + ($addrLines * 4.0));
 
-        // Box border & clean background
-        $this->SetDrawColor($t['border'][0], $t['border'][1], $t['border'][2]);
-        $this->SetFillColor(255, 255, 255);
-        $this->SetLineWidth(0.35);
+        // Clean subtle Buyer Info Card
+        $this->SetDrawColor(226, 232, 240);
+        $this->SetFillColor(248, 250, 252);
+        $this->SetLineWidth(0.3);
         $this->Rect($pageLeft, $soldToBoxY, $pageWidth, $soldToBoxHeight, 'DF');
 
-        // Themed Header Strip inside Box
-        $this->SetFillColor($t['light_bg'][0], $t['light_bg'][1], $t['light_bg'][2]);
-        $this->Rect($pageLeft, $soldToBoxY, $pageWidth, 5.8, 'F');
-        $this->Line($pageLeft, $soldToBoxY + 5.8, $pageLeft + $pageWidth, $soldToBoxY + 5.8);
-
-        $this->SetXY($pageLeft + 3, $soldToBoxY + 1.2);
-        $this->SetFont('Helvetica', 'B', 7.8);
-        $this->SetTextColor($navyDark[0], $navyDark[1], $navyDark[2]);
-        $this->Cell(65, 4.0, 'SOLD TO (BUYER & DELIVERY DETAILS)', 0, 0, 'L');
+        $this->SetXY($pageLeft + 3.5, $soldToBoxY + 1.6);
+        $this->SetFont('Helvetica', 'B', 7.4);
+        $this->SetTextColor($textMuted[0], $textMuted[1], $textMuted[2]);
+        $this->Cell(65, 3.8, 'SOLD TO', 0, 0, 'L');
 
         // Platform Order Reference Tag
         $orderSn = $this->invoiceData['order_sn'] ?? '';
-        $this->SetFont('Helvetica', 'B', 7.8);
-        $this->SetTextColor($t['primary'][0], $t['primary'][1], $t['primary'][2]);
+        $this->SetFont('Helvetica', 'B', 7.4);
+        $this->SetTextColor($textLabel[0], $textLabel[1], $textLabel[2]);
         $orderRefText = $t['order_label'] . $orderSn;
-        $this->Cell($pageWidth - 71, 4.0, $this->t($orderRefText), 0, 1, 'R');
+        $this->Cell($pageWidth - 71.5, 3.8, $this->t($orderRefText), 0, 1, 'R');
 
         // Row 1: Registered Name & Buyer TIN
-        $this->SetXY($pageLeft + 3, $soldToBoxY + 7.4);
+        $this->SetXY($pageLeft + 3.5, $soldToBoxY + 7.0);
         $this->SetFont('Helvetica', 'B', 8.0);
         $this->SetTextColor($textLabel[0], $textLabel[1], $textLabel[2]);
         $this->Cell(28, 4.0, 'Registered Name :', 0, 0, 'L');
         $this->SetFont('Helvetica', 'B', 8.8);
         $this->SetTextColor($navyDark[0], $navyDark[1], $navyDark[2]);
         $buyerName = !empty($this->invoiceData['buyer_name']) ? strtoupper($this->invoiceData['buyer_name']) : 'CASH CUSTOMER';
-        $this->Cell(84, 4.0, $this->t(substr($buyerName, 0, 48)), 0, 0, 'L');
+        $this->Cell(80, 4.0, $this->t(substr($buyerName, 0, 46)), 0, 0, 'L');
 
+        $buyerTin = !empty($this->invoiceData['buyer_tin']) ? $this->invoiceData['buyer_tin'] : '000-000-000-00000';
+        $tinW = $this->GetStringWidth($this->t($buyerTin)) + 1.5;
+        $labelW = max(10, 67.5 - $tinW);
         $this->SetFont('Helvetica', 'B', 8.0);
         $this->SetTextColor($textLabel[0], $textLabel[1], $textLabel[2]);
-        $this->Cell(12, 4.0, 'TIN :', 0, 0, 'L');
+        $this->Cell($labelW, 4.0, 'TIN :', 0, 0, 'R');
         $this->SetFont('Helvetica', 'B', 8.8);
         $this->SetTextColor($navyDark[0], $navyDark[1], $navyDark[2]);
-        $buyerTin = !empty($this->invoiceData['buyer_tin']) ? $this->invoiceData['buyer_tin'] : '000-000-000-00000';
-        $this->Cell(52, 4.0, $this->t($buyerTin), 0, 1, 'L');
+        $this->Cell($tinW, 4.0, $this->t($buyerTin), 0, 1, 'R');
 
         // Row 2: Customer Delivery Address
-        $this->SetXY($pageLeft + 3, $soldToBoxY + 12.4);
+        $this->SetXY($pageLeft + 3.5, $soldToBoxY + 12.2);
         $this->SetFont('Helvetica', 'B', 8.0);
         $this->SetTextColor($textLabel[0], $textLabel[1], $textLabel[2]);
         $this->Cell(28, 3.8, 'Delivery Address :', 0, 0, 'L');
         $this->SetFont('Helvetica', '', 8.0);
         $this->SetTextColor($textPrimary[0], $textPrimary[1], $textPrimary[2]);
-        $this->MultiCell(148, 4.0, $this->t($buyerAddr), 0, 'L');
+        $this->MultiCell(147.5, 4.0, $this->t($buyerAddr), 0, 'L');
 
         // ══════════════════════════════════════════════════════════════
-        // 4. TRANSACTION DETAILS TABLE (Annex A1 Point 8)
+        // 4. TRANSACTION DETAILS TABLE (Clean Horizontal Rules)
         // ══════════════════════════════════════════════════════════════
         $tableY = $soldToBoxY + $soldToBoxHeight + 3.0;
         $this->SetY($tableY);
@@ -380,35 +419,22 @@ class ShopeeInvoicePDF extends FPDF {
         $colPrice = 32;
         $colAmt   = 32;
 
-        // Table Header: Deep Sleek Theme with Platform Primary Accent Line
-        $this->SetFillColor($t['table_header'][0], $t['table_header'][1], $t['table_header'][2]);
-        $this->SetDrawColor($t['table_header'][0], $t['table_header'][1], $t['table_header'][2]);
-        $this->SetFont('Helvetica', 'B', 8.2);
+        // Clean Slate Table Header
+        $this->SetFillColor(30, 41, 59); // Slate 800
+        $this->SetDrawColor(30, 41, 59);
+        $this->SetFont('Helvetica', 'B', 7.8);
         $this->SetTextColor(255, 255, 255);
-
-        // Top decorative accent line on table header
-        $this->SetLineWidth(0.7);
-        if ($t['platform_key'] === 'tiktok') {
-            // Dual electric accent line: Electric Cyan on left, Neon Red on right
-            $this->SetDrawColor(37, 244, 238); // Cyan
-            $this->Line($pageLeft, $tableY, $pageLeft + 91, $tableY);
-            $this->SetDrawColor(254, 44, 85); // Neon Red
-            $this->Line($pageLeft + 91, $tableY, $pageLeft + $pageWidth, $tableY);
-        } else {
-            $this->SetDrawColor($t['primary'][0], $t['primary'][1], $t['primary'][2]);
-            $this->Line($pageLeft, $tableY, $pageLeft + $pageWidth, $tableY);
-        }
 
         $this->SetLineWidth(0.25);
         $this->SetX($pageLeft);
-        $this->Cell($colNum, 7.5, '#', 1, 0, 'C', true);
-        $this->Cell($colDesc, 7.5, '  ITEM DESCRIPTION / PRODUCT DETAILS', 1, 0, 'L', true);
-        $this->Cell($colQty, 7.5, 'QTY', 1, 0, 'C', true);
-        $this->Cell($colPrice, 7.5, 'UNIT PRICE (PHP) ', 1, 0, 'R', true);
-        $this->Cell($colAmt, 7.5, 'AMOUNT (PHP)  ', 1, 1, 'R', true);
+        $this->Cell($colNum, 7.2, '#', 0, 0, 'C', true);
+        $this->Cell($colDesc, 7.2, '  ITEM DESCRIPTION', 0, 0, 'L', true);
+        $this->Cell($colQty, 7.2, 'QTY', 0, 0, 'C', true);
+        $this->Cell($colPrice, 7.2, 'UNIT PRICE (PHP) ', 0, 0, 'R', true);
+        $this->Cell($colAmt, 7.2, 'AMOUNT (PHP)  ', 0, 1, 'R', true);
 
         // Table Rows
-        $this->SetDrawColor($borderColor[0], $borderColor[1], $borderColor[2]);
+        $this->SetDrawColor(226, 232, 240);
         $this->SetFont('Helvetica', '', 8.0);
         $this->SetTextColor($textPrimary[0], $textPrimary[1], $textPrimary[2]);
 
@@ -433,43 +459,47 @@ class ShopeeInvoicePDF extends FPDF {
 
             $fullDesc = $desc . ($varName ? ' [' . $varName . ']' : '');
 
-            // Pre-calculate line count for clean vertical cell balance
             $this->SetFont('Helvetica', '', 8.0);
             $descWidth = $this->GetStringWidth($this->t($fullDesc));
             $lines = max(1, ceil($descWidth / ($colDesc - 6)));
-            $actualH = max(7.5, ($lines * 4.2) + 2.0);
+            $actualH = max(7.4, ($lines * 4.2) + 2.0);
 
             $currY = $this->GetY();
 
-            // Subtle platform zebra striping
+            // Subtle neutral zebra stripe
             if ($itemIdx % 2 === 0) {
-                $this->SetFillColor($t['zebra_bg'][0], $t['zebra_bg'][1], $t['zebra_bg'][2]);
+                $this->SetFillColor(248, 250, 252);
                 $this->Rect($pageLeft, $currY, $pageWidth, $actualH, 'F');
             }
 
             // Index #
             $this->SetXY($pageLeft, $currY);
-            $this->SetFont('Helvetica', 'B', 8.0);
-            $this->Cell($colNum, $actualH, (string)$itemIdx, 'LR', 0, 'C');
+            $this->SetFont('Helvetica', 'B', 7.8);
+            $this->SetTextColor($textMuted[0], $textMuted[1], $textMuted[2]);
+            $this->Cell($colNum, $actualH, (string)$itemIdx, 0, 0, 'C');
 
             // Description
             $this->SetXY($pageLeft + $colNum, $currY + 1.2);
             $this->SetFont('Helvetica', '', 8.0);
+            $this->SetTextColor($textPrimary[0], $textPrimary[1], $textPrimary[2]);
             $this->MultiCell($colDesc, 4.2, ' ' . $this->t($fullDesc), 0, 'L');
-            $this->Rect($pageLeft + $colNum, $currY, $colDesc, $actualH);
 
             // Quantity
             $this->SetXY($pageLeft + $colNum + $colDesc, $currY);
-            $this->Cell($colQty, $actualH, (string)$qty, 'LR', 0, 'C');
+            $this->Cell($colQty, $actualH, (string)$qty, 0, 0, 'C');
 
             // Unit Price
             $this->SetXY($pageLeft + $colNum + $colDesc + $colQty, $currY);
-            $this->Cell($colPrice, $actualH, $this->money($unitPrice) . ' ', 'LR', 0, 'R');
+            $this->Cell($colPrice, $actualH, $this->money($unitPrice) . ' ', 0, 0, 'R');
 
             // Amount
             $this->SetXY($pageLeft + $colNum + $colDesc + $colQty + $colPrice, $currY);
-            $this->Cell($colAmt, $actualH, $this->money($subtotal) . ' ', 'LR', 1, 'R');
+            $this->SetFont('Helvetica', 'B', 8.0);
+            $this->Cell($colAmt, $actualH, $this->money($subtotal) . ' ', 0, 1, 'R');
+            $this->SetFont('Helvetica', '', 8.0);
 
+            // Clean horizontal row divider
+            $this->Line($pageLeft, $currY + $actualH, $pageLeft + $pageWidth, $currY + $actualH);
             $this->SetY($currY + $actualH);
         }
 
@@ -478,58 +508,53 @@ class ShopeeInvoicePDF extends FPDF {
         if ($shippingFee > 0) {
             $currY = $this->GetY();
             $this->SetXY($pageLeft, $currY);
-            $this->Cell($colNum, 6.4, '', 'LR', 0, 'C');
-            $this->Cell($colDesc, 6.4, ' Shipping & Logistics Handling Fee', 'LR', 0, 'L');
-            $this->Cell($colQty, 6.4, '1', 'LR', 0, 'C');
-            $this->Cell($colPrice, 6.4, $this->money($shippingFee) . ' ', 'LR', 0, 'R');
-            $this->Cell($colAmt, 6.4, $this->money($shippingFee) . ' ', 'LR', 1, 'R');
+            $this->Cell($colNum, 6.4, '', 0, 0, 'C');
+            $this->Cell($colDesc, 6.4, ' Shipping & Handling Fee', 0, 0, 'L');
+            $this->Cell($colQty, 6.4, '1', 0, 0, 'C');
+            $this->Cell($colPrice, 6.4, $this->money($shippingFee) . ' ', 0, 0, 'R');
+            $this->Cell($colAmt, 6.4, $this->money($shippingFee) . ' ', 0, 1, 'R');
+            $this->Line($pageLeft, $currY + 6.4, $pageLeft + $pageWidth, $currY + 6.4);
             $grossTableSum += $shippingFee;
         }
 
-        // Promotional Discount Row (Cleanly formatted: QTY is "—" instead of "1")
+        // Promotional Discount Row
         $discountAmount = (float)($this->invoiceData['discount_amount'] ?? 0);
         if ($discountAmount > 0) {
             $currY = $this->GetY();
             $this->SetXY($pageLeft, $currY);
             $this->SetFont('Helvetica', 'B', 8.0);
-            $this->SetTextColor(225, 29, 72); // Rose Red
-            $this->Cell($colNum, 6.4, '', 'LR', 0, 'C');
-            $this->Cell($colDesc, 6.4, ' Less: Promotional Discounts & Vouchers', 'LR', 0, 'L');
+            $this->SetTextColor(225, 29, 72);
+            $this->Cell($colNum, 6.4, '', 0, 0, 'C');
+            $this->Cell($colDesc, 6.4, ' Less: Promotional Discounts & Vouchers', 0, 0, 'L');
             $this->SetFont('Helvetica', '', 8.0);
-            $this->Cell($colQty, 6.4, chr(151), 'LR', 0, 'C'); // Em-dash instead of "1"
-            $this->Cell($colPrice, 6.4, '-' . $this->money($discountAmount) . ' ', 'LR', 0, 'R');
-            $this->Cell($colAmt, 6.4, '-' . $this->money($discountAmount) . ' ', 'LR', 1, 'R');
+            $this->Cell($colQty, 6.4, chr(151), 0, 0, 'C');
+            $this->Cell($colPrice, 6.4, '-' . $this->money($discountAmount) . ' ', 0, 0, 'R');
+            $this->Cell($colAmt, 6.4, '-' . $this->money($discountAmount) . ' ', 0, 1, 'R');
             $this->SetTextColor($textPrimary[0], $textPrimary[1], $textPrimary[2]);
+            $this->Line($pageLeft, $currY + 6.4, $pageLeft + $pageWidth, $currY + 6.4);
         }
 
-        // ── Balanced Table Height & Official BIR Legal Closure ──
+        // ── Balanced Table Height & Legal Closure ──
         $currentTableHeight = $this->GetY() - $tableStartY;
-        $targetTableHeight = 65; // Balanced table height for elegant page distribution
+        $targetTableHeight = 65;
         if ($currentTableHeight < $targetTableHeight) {
             $filler = $targetTableHeight - $currentTableHeight;
             $closureY = $this->GetY() + ($filler / 2) - 2.0;
 
-            // Draw column boundary borders for filler
-            $this->SetX($pageLeft);
-            $this->Cell($colNum, $filler, '', 'LR', 0, 'C');
-            $this->Cell($colDesc, $filler, '', 'LR', 0, 'L');
-            $this->Cell($colQty, $filler, '', 'LR', 0, 'C');
-            $this->Cell($colPrice, $filler, '', 'LR', 0, 'R');
-            $this->Cell($colAmt, $filler, '', 'LR', 1, 'R');
-
-            // Centered legal certification closure notice inside the table
+            $closureText = trim($this->storeInfo['invoice_closure_text'] ?? '');
+            if ($closureText === '') $closureText = '- NOTHING FOLLOWS -';
             $this->SetXY($pageLeft + $colNum + 2, $closureY);
-            $this->SetFont('Helvetica', 'I', 7.5);
+            $this->SetFont('Helvetica', 'I', 7.3);
             $this->SetTextColor($textMuted[0], $textMuted[1], $textMuted[2]);
-            $this->Cell($colDesc - 4, 4.0, '- NOTHING FOLLOWS / CERTIFIED TRUE COPY -', 0, 0, 'C');
+            $this->Cell($colDesc - 4, 4.0, $this->t($closureText), 0, 0, 'C');
         }
 
-        // Table Bottom Border - strictly aligned at pageLeft across full pageWidth
+        // Outer clean frame around table body
         $tableFinalY = $tableStartY + max($currentTableHeight, $targetTableHeight);
+        $this->SetDrawColor(226, 232, 240);
+        $this->SetLineWidth(0.3);
+        $this->Rect($pageLeft, $tableStartY, $pageWidth, $tableFinalY - $tableStartY);
         $this->SetXY($pageLeft, $tableFinalY);
-        $this->SetDrawColor($t['border'][0], $t['border'][1], $t['border'][2]);
-        $this->SetLineWidth(0.4);
-        $this->Cell($pageWidth, 0, '', 'T', 1);
         $this->Ln(3);
 
         // ══════════════════════════════════════════════════════════════
@@ -537,41 +562,46 @@ class ShopeeInvoicePDF extends FPDF {
         // ══════════════════════════════════════════════════════════════
         $taxBoxY = $this->GetY();
 
-        // Calculate totals with safe fallback to prevent 0.00
+        // Calculate totals with safe fallback
         $grandTotal = (float)($this->invoiceData['total_amount'] ?? 0);
         if ($grandTotal <= 0 && !empty($this->invoiceData['grand_total'])) {
             $grandTotal = (float)$this->invoiceData['grand_total'];
         }
 
-        $vatableSales = (float)($this->invoiceData['vatable_sales'] ?? 0);
-        if ($vatableSales <= 0 && $grandTotal > 0) {
+        $transClass     = $this->invoiceData['trans_class'] ?? '01';
+        $vatableSales   = (float)($this->invoiceData['vatable_sales'] ?? 0);
+        $vatAmount      = (float)($this->invoiceData['vat_amount'] ?? 0);
+        $zeroRatedSales = (float)($this->invoiceData['zero_rated_sales'] ?? 0);
+        $vatExemptSales = (float)($this->invoiceData['vat_exempt_sales'] ?? 0);
+        $withholdIncome = (float)($this->invoiceData['withhold_income'] ?? 0);
+
+        if ($transClass === '01' && $vatableSales <= 0 && $grandTotal > 0 && $zeroRatedSales <= 0 && $vatExemptSales <= 0) {
             $vatableSales = round($grandTotal / 1.12, 2);
+            $vatAmount    = round($grandTotal - $vatableSales, 2);
         }
 
-        $vatAmount = (float)($this->invoiceData['vat_amount'] ?? 0);
-        if ($vatAmount <= 0 && $grandTotal > 0) {
-            $vatAmount = round($grandTotal - $vatableSales, 2);
-        }
-
+        $netPayable      = max(0, round($grandTotal - $withholdIncome, 2));
         $totalSalesGross = $grossTableSum > 0 ? $grossTableSum : ($grandTotal + $discountAmount);
 
-        $boxH = 43; // Balanced height for clear 4.6mm per row
+        $boxH = 43; // Balanced height
         $leftW = 88;
 
-        // ── LEFT BOX: 12% VAT Breakdown (Annex A1 Section 10) ──
-        $this->SetDrawColor($t['border'][0], $t['border'][1], $t['border'][2]);
-        $this->SetLineWidth(0.35);
+        // ── LEFT BOX: VAT Breakdown (Clean Slate Borders) ──
+        $this->SetDrawColor(226, 232, 240);
+        $this->SetLineWidth(0.3);
         $this->Rect($pageLeft, $taxBoxY, $leftW, $boxH);
 
-        // Themed header strip
-        $this->SetFillColor($t['light_bg'][0], $t['light_bg'][1], $t['light_bg'][2]);
+        // Soft neutral header strip
+        $this->SetFillColor(248, 250, 252);
         $this->Rect($pageLeft, $taxBoxY, $leftW, 5.8, 'F');
         $this->Line($pageLeft, $taxBoxY + 5.8, $pageLeft + $leftW, $taxBoxY + 5.8);
 
+        $vatBoxTitle = trim($this->storeInfo['invoice_vat_title'] ?? '');
+        if ($vatBoxTitle === '') $vatBoxTitle = 'VAT BREAKDOWN';
         $this->SetXY($pageLeft + 3, $taxBoxY + 1.2);
         $this->SetFont('Helvetica', 'B', 7.8);
         $this->SetTextColor($navyDark[0], $navyDark[1], $navyDark[2]);
-        $this->Cell($leftW - 6, 4.0, '12% VAT BREAKDOWN (BIR ANNEX A1)', 0, 1, 'L');
+        $this->Cell($leftW - 6, 4.0, $this->t(strtoupper($vatBoxTitle)), 0, 1, 'L');
 
         $rowH = 4.8;
         $this->SetFont('Helvetica', '', 8.2);
@@ -583,7 +613,7 @@ class ShopeeInvoicePDF extends FPDF {
 
         $this->SetX($pageLeft + 3);
         $this->SetFont('Helvetica', 'B', 8.2);
-        $this->SetTextColor($t['primary'][0], $t['primary'][1], $t['primary'][2]);
+        $this->SetTextColor($navyDark[0], $navyDark[1], $navyDark[2]);
         $this->Cell(48, $rowH, ' VAT Amount (12%)', 0, 0, 'L');
         $this->Cell(35, $rowH, 'PHP ' . $this->money($vatAmount), 0, 1, 'R');
 
@@ -591,63 +621,43 @@ class ShopeeInvoicePDF extends FPDF {
         $this->SetFont('Helvetica', '', 8.2);
         $this->SetTextColor($textPrimary[0], $textPrimary[1], $textPrimary[2]);
         $this->Cell(48, $rowH, ' Zero-Rated Sales', 0, 0, 'L');
-        $this->Cell(35, $rowH, '0.00', 0, 1, 'R');
+        $this->Cell(35, $rowH, $zeroRatedSales > 0 ? 'PHP ' . $this->money($zeroRatedSales) : '0.00', 0, 1, 'R');
 
         $this->SetX($pageLeft + 3);
         $this->Cell(48, $rowH, ' VAT-Exempt Sales', 0, 0, 'L');
-        $this->Cell(35, $rowH, '0.00', 0, 1, 'R');
+        $this->Cell(35, $rowH, $vatExemptSales > 0 ? 'PHP ' . $this->money($vatExemptSales) : '0.00', 0, 1, 'R');
 
-        // Divider inside Left Box
-        $this->SetDrawColor($t['border'][0], $t['border'][1], $t['border'][2]);
-        $this->Line($pageLeft, $taxBoxY + 30.5, $pageLeft + $leftW, $taxBoxY + 30.5);
-
-        // Settlement status in Left Box
-        $this->SetXY($pageLeft + 3, $taxBoxY + 32.2);
-        $this->SetFont('ZapfDingbats', '', 8.5);
-        $this->SetTextColor($t['primary'][0], $t['primary'][1], $t['primary'][2]);
-        $this->Cell(4, 4, chr(52), 1, 0, 'C'); // Checked
-        $this->SetFont('Helvetica', 'B', 8.0);
-        $this->SetTextColor($navyDark[0], $navyDark[1], $navyDark[2]);
-        $this->Cell(38, 4, ' Received Settlement :', 0, 0, 'L');
-        $this->SetFont('Helvetica', 'B', 9.5);
-        $this->SetTextColor($t['primary'][0], $t['primary'][1], $t['primary'][2]);
-        $this->Cell(41, 4, 'PHP ' . $this->money($grandTotal), 0, 1, 'R');
-
-        $this->SetXY($pageLeft + 3, $taxBoxY + 37.4);
-        $this->SetFont('Helvetica', 'I', 7.0);
-        $this->SetTextColor($textMuted[0], $textMuted[1], $textMuted[2]);
-        $this->Cell($leftW - 6, 3.5, $this->t('Electronic Payment via ' . $t['display_name'] . ' (Fully Settled)'), 0, 1, 'L');
-
-        // ── RIGHT BOX: Settlement & Payment Summary (Annex A1 Section 9) ──
+        // ── RIGHT BOX: Settlement & Payment Summary (Clean Slate Borders) ──
         $rightX = $pageLeft + $leftW + 3;
         $rightW = $pageWidth - $leftW - 3; // 91mm
 
-        $this->SetDrawColor($t['border'][0], $t['border'][1], $t['border'][2]);
+        $this->SetDrawColor(226, 232, 240);
         $this->Rect($rightX, $taxBoxY, $rightW, $boxH);
 
-        // Themed header strip
-        $this->SetFillColor($t['light_bg'][0], $t['light_bg'][1], $t['light_bg'][2]);
+        // Soft neutral header strip
+        $this->SetFillColor(248, 250, 252);
         $this->Rect($rightX, $taxBoxY, $rightW, 5.8, 'F');
         $this->Line($rightX, $taxBoxY + 5.8, $rightX + $rightW, $taxBoxY + 5.8);
 
+        $payBoxTitle = trim($this->storeInfo['invoice_pay_title'] ?? '');
+        if ($payBoxTitle === '') $payBoxTitle = 'PAYMENT & SETTLEMENT SUMMARY';
         $this->SetXY($rightX + 3, $taxBoxY + 1.2);
         $this->SetFont('Helvetica', 'B', 7.8);
         $this->SetTextColor($navyDark[0], $navyDark[1], $navyDark[2]);
-        $this->Cell($rightW - 6, 4.0, 'PAYMENT & SETTLEMENT SUMMARY (SEC. 9)', 0, 1, 'L');
+        $this->Cell($rightW - 6, 4.0, $this->t(strtoupper($payBoxTitle)), 0, 1, 'L');
 
-        // Clear, intuitive commercial calculations: Gross - Discounts + Shipping = Net Payable
-        $rRowH = 5.0;
+        $rRowH = 4.9;
         $this->SetFont('Helvetica', '', 8.0);
         $this->SetTextColor($textPrimary[0], $textPrimary[1], $textPrimary[2]);
 
         // Row 1: Gross Sales
-        $this->SetXY($rightX + 3, $taxBoxY + 7.0);
-        $this->Cell(52, $rRowH, ' Gross Sales (VAT Inclusive)', 0, 0, 'L');
+        $this->SetXY($rightX + 3, $taxBoxY + 6.8);
+        $this->Cell(52, $rRowH, ' Gross Sales', 0, 0, 'L');
         $this->Cell(34, $rRowH, 'PHP ' . $this->money($totalSalesGross), 0, 1, 'R');
 
         // Row 2: Discounts
         $this->SetX($rightX + 3);
-        $this->Cell(52, $rRowH, ' Less: Promotional Discounts', 0, 0, 'L');
+        $this->Cell(52, $rRowH, ' Less: Discounts', 0, 0, 'L');
         if ($discountAmount > 0) {
             $this->SetFont('Helvetica', 'B', 8.0);
             $this->SetTextColor(225, 29, 72);
@@ -660,130 +670,140 @@ class ShopeeInvoicePDF extends FPDF {
 
         // Row 3: Shipping / Delivery Fee
         $this->SetX($rightX + 3);
-        $this->Cell(52, $rRowH, ' Add: Shipping & Handling Fee', 0, 0, 'L');
+        $this->Cell(52, $rRowH, ' Add: Shipping Fee', 0, 0, 'L');
         if ($shippingFee > 0) {
             $this->Cell(34, $rRowH, 'PHP ' . $this->money($shippingFee), 0, 1, 'R');
         } else {
             $this->Cell(34, $rRowH, '0.00', 0, 1, 'R');
         }
 
-        // Row 4: Net Settlement Amount
-        $this->SetX($rightX + 3);
-        $this->SetFont('Helvetica', 'B', 8.2);
-        $this->SetTextColor($navyDark[0], $navyDark[1], $navyDark[2]);
-        $this->Cell(52, $rRowH, ' Net Settlement Amount', 0, 0, 'L');
-        $this->Cell(34, $rRowH, 'PHP ' . $this->money($grandTotal), 0, 1, 'R');
+        // Row 4: Creditable Withholding Tax (CWT - RMC 112-2026)
+        $showCwtRow = ($withholdIncome > 0) || (($this->storeInfo['invoice_show_cwt'] ?? '1') === '1');
+        if ($showCwtRow) {
+            $this->SetX($rightX + 3);
+            if ($withholdIncome > 0) {
+                $this->SetFont('Helvetica', 'B', 7.8);
+                $this->SetTextColor(225, 29, 72);
+                $this->Cell(52, $rRowH, ' Less: Creditable Withholding Tax (CWT)', 0, 0, 'L');
+                $this->Cell(34, $rRowH, '-PHP ' . $this->money($withholdIncome), 0, 1, 'R');
+                $this->SetFont('Helvetica', '', 8.0);
+                $this->SetTextColor($textPrimary[0], $textPrimary[1], $textPrimary[2]);
+            } else {
+                $this->Cell(52, $rRowH, ' Less: Withholding Tax (CWT)', 0, 0, 'L');
+                $this->Cell(34, $rRowH, '0.00', 0, 1, 'R');
+            }
+        }
 
-        // Row 5: Explicit notification that 12% VAT is already included above
+        // Row 5: Explicit notification that 12% VAT is included above
         $this->SetX($rightX + 3);
         $this->SetFont('Helvetica', 'I', 7.4);
         $this->SetTextColor($textLabel[0], $textLabel[1], $textLabel[2]);
         $this->Cell(52, $rRowH, ' (12% VAT Portion Included Above)', 0, 0, 'L');
         $this->Cell(34, $rRowH, 'PHP ' . $this->money($vatAmount), 0, 1, 'R');
 
-        // TOTAL AMOUNT DUE Themed Identity Bar
+        // TOTAL AMOUNT DUE Clean Executive Bar
         $dueBarY = $taxBoxY + 33.2;
         $dueBarH = 9.8;
-        $this->SetFillColor($t['due_bar_bg'][0], $t['due_bar_bg'][1], $t['due_bar_bg'][2]);
+        $this->SetFillColor(15, 23, 42); // Slate 900
         $this->Rect($rightX, $dueBarY, $rightW, $dueBarH, 'F');
+        $this->SetFillColor($t['primary'][0], $t['primary'][1], $t['primary'][2]);
+        $this->Rect($rightX, $dueBarY, 1.5, $dueBarH, 'F');
 
-        $this->SetXY($rightX + 4, $dueBarY + 1.8);
-        $this->SetFont('Helvetica', 'B', 9.0);
-        $this->SetTextColor($t['due_bar_text'][0], $t['due_bar_text'][1], $t['due_bar_text'][2]);
-        $this->Cell(44, 6, 'TOTAL AMOUNT DUE', 0, 0, 'L');
-        $this->SetFont('Helvetica', 'B', 13.0);
-        $this->Cell($rightW - 51, 6, 'PHP ' . $this->money($grandTotal), 0, 1, 'R');
+        $dueLabel = trim($this->storeInfo['invoice_due_label'] ?? '');
+        if ($dueLabel === '') $dueLabel = 'TOTAL AMOUNT DUE';
+        $this->SetXY($rightX + 4.5, $dueBarY + 1.8);
+        $this->SetFont('Helvetica', 'B', 8.8);
+        $this->SetTextColor(255, 255, 255);
+        $this->Cell(43.5, 6, $this->t(strtoupper($dueLabel)), 0, 0, 'L');
+        $this->SetFont('Helvetica', 'B', 12.5);
+        $this->Cell($rightW - 51, 6, 'PHP ' . $this->money($netPayable), 0, 1, 'R');
 
         // ══════════════════════════════════════════════════════════════
-        // 6. SC / PWD / SOLO PARENT STATUTORY BOX (Annex A1 Point 11)
+        // 6. SC / PWD / SOLO PARENT STATUTORY BOX (Optional via Settings)
         // ══════════════════════════════════════════════════════════════
+        $showScPwd = ($this->storeInfo['invoice_show_sc_pwd'] ?? '1') === '1';
         $pwdBoxY = $taxBoxY + $boxH + 3.0;
         $pwdBoxH = 10.5;
 
-        $this->SetDrawColor($t['border'][0], $t['border'][1], $t['border'][2]);
-        $this->SetFillColor(255, 255, 255);
-        $this->SetLineWidth(0.35);
-        $this->Rect($pageLeft, $pwdBoxY, $pageWidth, $pwdBoxH, 'DF');
+        if ($showScPwd) {
+            $this->SetDrawColor(226, 232, 240);
+            $this->SetFillColor(255, 255, 255);
+            $this->SetLineWidth(0.3);
+            $this->Rect($pageLeft, $pwdBoxY, $pageWidth, $pwdBoxH, 'DF');
 
-        $this->SetXY($pageLeft + 3, $pwdBoxY + 1.8);
-        $this->SetFont('Helvetica', 'B', 7.5);
-        $this->SetTextColor($textLabel[0], $textLabel[1], $textLabel[2]);
-        $this->Cell(56, 3.5, 'SC/PWD/NAAC/MOV/Solo Parent ID No. :', 0, 0, 'L');
-        $this->SetFont('Helvetica', '', 7.5);
-        $this->SetTextColor($navyDark[0], $navyDark[1], $navyDark[2]);
-        $this->Cell(54, 3.5, 'N/A (Standard E-Commerce Transaction)', 0, 0, 'L');
+            $this->SetXY($pageLeft + 3, $pwdBoxY + 1.8);
+            $this->SetFont('Helvetica', 'B', 7.5);
+            $this->SetTextColor($textLabel[0], $textLabel[1], $textLabel[2]);
+            $this->Cell(56, 3.5, 'SC/PWD/NAAC/MOV/Solo Parent ID No. :', 0, 0, 'L');
+            $this->SetFont('Helvetica', '', 7.5);
+            $this->SetTextColor($navyDark[0], $navyDark[1], $navyDark[2]);
+            $this->Cell(54, 3.5, 'N/A (Standard E-Commerce Transaction)', 0, 0, 'L');
 
-        $this->SetFont('Helvetica', 'B', 7.5);
-        $this->SetTextColor($textLabel[0], $textLabel[1], $textLabel[2]);
-        $this->Cell(18, 3.5, 'Signature :', 0, 0, 'L');
-        $this->Line($pageLeft + 130, $pwdBoxY + 5.2, $pageLeft + $pageWidth - 5, $pwdBoxY + 5.2);
+            $this->SetFont('Helvetica', 'B', 7.5);
+            $this->SetTextColor($textLabel[0], $textLabel[1], $textLabel[2]);
+            $this->Cell(18, 3.5, 'Signature :', 0, 0, 'L');
+            $this->Line($pageLeft + 130, $pwdBoxY + 5.2, $pageLeft + $pageWidth - 5, $pwdBoxY + 5.2);
 
-        $this->SetXY($pageLeft + 3, $pwdBoxY + 5.8);
-        $this->SetFont('Helvetica', 'I', 6.6);
-        $this->SetTextColor($textMuted[0], $textMuted[1], $textMuted[2]);
-        $this->Cell($pageWidth - 6, 3.5, 'Applicable for qualified Senior Citizen, PWD, or Solo Parent buyers claiming statutory discounts.', 0, 1, 'L');
+            $this->SetXY($pageLeft + 3, $pwdBoxY + 5.8);
+            $this->SetFont('Helvetica', 'I', 6.6);
+            $this->SetTextColor($textMuted[0], $textMuted[1], $textMuted[2]);
+            $this->Cell($pageWidth - 6, 3.5, 'Applicable for qualified Senior Citizen, PWD, or Solo Parent buyers claiming statutory discounts.', 0, 1, 'L');
 
-        // ══════════════════════════════════════════════════════════════
-        // 7. PERMIT TO USE, ATP FOOTER & OFFICIAL PLATFORM SECURITY SEAL
-        // ══════════════════════════════════════════════════════════════
-        $footerY = $pwdBoxY + $pwdBoxH + 3.0;
+            $footerY = $pwdBoxY + $pwdBoxH + 3.0;
+        } else {
+            $footerY = $taxBoxY + $boxH + 3.0;
+        }
 
         // Divider rule
-        $this->SetDrawColor($t['border'][0], $t['border'][1], $t['border'][2]);
-        $this->SetLineWidth(0.35);
+        $this->SetDrawColor(226, 232, 240);
+        $this->SetLineWidth(0.3);
         $this->Line($pageLeft, $footerY, $pageLeft + $pageWidth, $footerY);
 
         $permitNo = $this->storeInfo['permit_no'] ?? 'CAS-POS-2026-00001';
-        $atpNo = $this->storeInfo['atp_no'] ?? 'SAL000000000001';
+        $ptiNo    = trim($this->storeInfo['pti_no'] ?? '');
+        $permitLabel = $ptiNo !== '' ? ('PTI NO.: ' . $ptiNo . ' | PTU/CAS: ' . $permitNo) : ('PTU / CAS-ACN: ' . $permitNo);
         
         // Channel-specific approved series matching invoice prefix
         $channelKey = $t['platform_key'] ?? 'shopee';
         if ($channelKey === 'lazada') {
-            $approvedSeries = 'EI-LAZ-2026-00001 - EI-LAZ-2026-99999';
+            $approvedSeries = $this->storeInfo['approved_series'] ?? 'SI-LAZ-2026-00001 - SI-LAZ-2026-99999';
         } elseif ($channelKey === 'tiktok') {
-            $approvedSeries = 'EI-TIK-2026-00001 - EI-TIK-2026-99999';
+            $approvedSeries = $this->storeInfo['approved_series'] ?? 'SI-TT-2026-00001 - SI-TT-2026-99999';
         } else {
-            $approvedSeries = 'EI-SHO-2026-00001 - EI-SHO-2026-99999';
+            $approvedSeries = $this->storeInfo['approved_series'] ?? 'SI-SHP-2026-00001 - SI-SHP-2026-99999';
         }
 
-        // 2-Column Statutory Information
-        $this->SetXY($pageLeft, $footerY + 1.8);
-        $this->SetFont('Helvetica', '', 6.6);
+        // Left Column: Statutory Permits & Series | Right Column: Authorized Representative
+        $sigCardY = $footerY + 3.0;
+
+        $this->SetXY($pageLeft, $sigCardY + 1.0);
+        $this->SetFont('Helvetica', '', 6.8);
         $this->SetTextColor($textLabel[0], $textLabel[1], $textLabel[2]);
-        $this->Cell(95, 3.2, $this->t('PERMIT TO USE / CAS / CAS-ACN: ' . $permitNo), 0, 0, 'L');
-        $this->Cell($pageWidth - 95, 3.2, $this->t('BIR AUTHORITY TO PRINT NO.: ' . $atpNo), 0, 1, 'R');
-
+        $this->Cell(100, 3.6, $this->t($permitLabel), 0, 1, 'L');
         $this->SetX($pageLeft);
-        $this->Cell(95, 3.2, 'SYSTEM: ELLA MOTORPARTS E-INVOICE SYSTEM (BIR RR 7-2024)', 0, 0, 'L');
-        $this->Cell($pageWidth - 95, 3.2, $this->t('APPROVED SERIES: ' . $approvedSeries), 0, 1, 'R');
+        $this->Cell(100, 3.6, $this->t('SERIES: ' . $approvedSeries), 0, 1, 'L');
 
-        // Centered 5-Year Validity Statement
-        $this->SetXY($pageLeft, $footerY + 8.8);
-        $this->SetFont('Helvetica', 'B', 7.2);
-        $this->SetTextColor($navyDark[0], $navyDark[1], $navyDark[2]);
-        $this->Cell($pageWidth, 3.5, $this->t('"THIS SALES INVOICE SHALL BE VALID FOR FIVE (5) YEARS FROM THE DATE OF ISSUANCE"'), 0, 1, 'C');
-
-        // ── Official Authorized Representative E-Signature & JWS Digital Seal ──
-        $sigCardY = $footerY + 13.0;
+        // ── Official Authorized Representative Signature (Right) ──
+        if (($this->storeInfo['invoice_show_signature'] ?? '1') === '1') {
         $sigCardW = 76;
         $sigCardH = 22.5;
         $sigCardX = $pageLeft + $pageWidth - $sigCardW; // Right-aligned
 
-        // Signature Outer Card
+        // Signature Outer Card (Clean Neutral)
         $this->SetDrawColor(226, 232, 240);
         $this->SetFillColor(255, 255, 255);
         $this->Rect($sigCardX, $sigCardY, $sigCardW, $sigCardH, 'DF');
 
-        // Inner Themed Header Strip
-        $this->SetFillColor($t['light_bg'][0], $t['light_bg'][1], $t['light_bg'][2]);
+        // Soft neutral header strip
+        $this->SetFillColor(248, 250, 252);
         $this->Rect($sigCardX, $sigCardY, $sigCardW, 4.6, 'F');
-        $this->SetDrawColor($t['border'][0], $t['border'][1], $t['border'][2]);
+        $this->SetDrawColor(226, 232, 240);
         $this->Line($sigCardX, $sigCardY + 4.6, $sigCardX + $sigCardW, $sigCardY + 4.6);
 
         $this->SetXY($sigCardX, $sigCardY + 0.8);
         $this->SetFont('Helvetica', 'B', 6.2);
-        $this->SetTextColor($t['primary'][0], $t['primary'][1], $t['primary'][2]);
-        $this->Cell($sigCardW, 3.2, 'AUTHORIZED REPRESENTATIVE SIGNATURE', 0, 1, 'C');
+        $this->SetTextColor($textLabel[0], $textLabel[1], $textLabel[2]);
+        $this->Cell($sigCardW, 3.2, 'AUTHORIZED REPRESENTATIVE', 0, 1, 'C');
 
         // Check for signature image
         $customSig = $this->storeInfo['signature_image'] ?? '';
@@ -816,37 +836,7 @@ class ShopeeInvoicePDF extends FPDF {
         $this->SetFont('Helvetica', '', 5.8);
         $this->SetTextColor($textLabel[0], $textLabel[1], $textLabel[2]);
         $this->Cell($sigCardW, 2.6, $this->t($signatoryDesig), 0, 1, 'C');
-
-        // ── Left Side Security Barcode / JWS Cryptographic Digest ──
-        $badgeLeftX = $pageLeft;
-        $badgeLeftW = 98;
-        $this->SetXY($badgeLeftX, $sigCardY + 0.8);
-        $this->SetFont('Helvetica', 'B', 7.2);
-        $this->SetTextColor($navyDark[0], $navyDark[1], $navyDark[2]);
-        $this->Cell($badgeLeftW, 3.4, 'OFFICIAL ELECTRONIC INVOICE (EIS/CAS COMPLIANT)', 0, 1, 'L');
-
-        $this->SetX($badgeLeftX);
-        $this->SetFont('Helvetica', '', 6.6);
-        $this->SetTextColor($textLabel[0], $textLabel[1], $textLabel[2]);
-        $this->Cell($badgeLeftW, 3.0, $this->t('Issued under BIR RR No. 7-2024 & RR No. 8-2022 (Electronic Invoicing).'), 0, 1, 'L');
-
-        $this->SetX($badgeLeftX);
-        $this->Cell($badgeLeftW, 3.0, $this->t('Order Reference: ' . $orderSn . ' • Channel: ' . $t['display_name']), 0, 1, 'L');
-
-        // JWS Cryptographic Hash Digest
-        $rawPayload = ($orderSn . ($this->invoiceData['invoice_number'] ?? '') . ($this->invoiceData['total_amount'] ?? ''));
-        $jwsDigest = hash('sha256', $rawPayload);
-        $certSerial = !empty($this->storeInfo['eis_cert_serial']) ? $this->storeInfo['eis_cert_serial'] : 'BIR-EIS-2026-001';
-
-        $this->SetX($badgeLeftX);
-        $this->SetFont('Helvetica', 'B', 6.2);
-        $this->SetTextColor($t['primary'][0], $t['primary'][1], $t['primary'][2]);
-        $this->Cell($badgeLeftW, 3.0, $this->t('JWS Digital Digest: ' . substr($jwsDigest, 0, 28) . '... (SHA-256)'), 0, 1, 'L');
-
-        $this->SetX($badgeLeftX);
-        $this->SetFont('Helvetica', '', 6.0);
-        $this->SetTextColor($textMuted[0], $textMuted[1], $textMuted[2]);
-        $this->Cell($badgeLeftW, 3.0, $this->t('Digital Certificate: ' . $certSerial . ' • Authenticated & Tamper-Proof'), 0, 1, 'L');
+        }
     }
 
     public function saveToFile($filePath) {

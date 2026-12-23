@@ -11,7 +11,7 @@ $pageTitle = $pageTitle ?? 'Electronic Invoicing Portal';
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= htmlspecialchars($pageTitle) ?> — ELLA MOTOR PARTS | BIR E-Invoice Portal</title>
+    <title><?= htmlspecialchars($pageTitle) ?> — ELLA MOTOR PARTS</title>
     
     <script>
         // Immediately apply saved theme to avoid FOUC
@@ -39,7 +39,7 @@ $pageTitle = $pageTitle ?? 'Electronic Invoicing Portal';
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     
     <!-- Custom Modern Styling -->
-    <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/app.css?v=2.1">
+    <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/app.css?v=<?= file_exists(__DIR__ . '/../assets/css/app.css') ? filemtime(__DIR__ . '/../assets/css/app.css') : '2.2' ?>">
     
     <!-- SweetAlert2 -->
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
@@ -58,7 +58,7 @@ $pageTitle = $pageTitle ?? 'Electronic Invoicing Portal';
             <img src="<?= BASE_URL ?>assets/img/logo-horizontal.png?v=<?= file_exists(__DIR__ . '/../assets/img/logo-horizontal.png') ? filemtime(__DIR__ . '/../assets/img/logo-horizontal.png') : '2.0' ?>" alt="ELLA MOTOR PARTS" class="brand-logo-img">
             <div class="brand-portal-tag d-none d-sm-flex">
                 <span class="brand-title">E-Invoice Portal</span>
-                <span class="brand-sub">BIR ANNEX A1 SYSTEM</span>
+                <span class="brand-sub">Multi-Platform Invoicing</span>
             </div>
         </a>
 
@@ -78,14 +78,8 @@ $pageTitle = $pageTitle ?? 'Electronic Invoicing Portal';
             </a>
         </div>
 
-        <!-- Right System Status & User Profile -->
+        <!-- Right User Profile & Controls -->
         <div class="d-flex align-items-center gap-2 gap-sm-3">
-            <!-- BIR Status Pill -->
-            <span class="bir-status-pill d-none d-lg-inline-flex align-items-center gap-2">
-                <span class="pulse-dot"></span>
-                <span>BIR Ready</span>
-            </span>
-
             <!-- User Badge -->
             <?php
             $displayAdminName = 'Ella Motor Parts Admin';

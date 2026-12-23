@@ -29,16 +29,18 @@ class MultiPlatformExcelReader {
                 $sXml = simplexml_load_string($zip->getFromIndex($sIndex));
                 if ($sXml && isset($sXml->si)) {
                     foreach ($sXml->si as $si) {
-                        $text = (string)($si->t ?? '');
                         if (isset($si->r)) {
                             $text = '';
                             foreach ($si->r as $r) {
                                 $text .= (string)($r->t ?? '');
                             }
+                            $sharedStrings[] = $text;
+                        } else {
+                            $sharedStrings[] = (string)($si->t ?? '');
                         }
-                        $sharedStrings[] = $text;
                     }
                 }
+                unset($sXml);
             }
 
             // 2. Locate worksheet XML
@@ -91,27 +93,27 @@ class MultiPlatformExcelReader {
             $rows = [];
             foreach ($xml->sheetData->row as $row) {
                 $rNum = (int)$row['r'];
-                if (!isset($rows[$rNum])) {
-                    $rows[$rNum] = [];
-                }
+                $rowArr = $rows[$rNum] ?? [];
                 foreach ($row->c as $c) {
                     $ref = (string)$c['r'];
-                    $colLetter = preg_replace('/[0-9]/', '', $ref);
+                    $colLetter = rtrim($ref, '0123456789');
                     $val = '';
                     if (isset($c->is->t)) {
-                        $val = (string)$c->is->t;
+                        $val = trim((string)$c->is->t);
                     } elseif (isset($c->v)) {
                         $rawV = (string)$c->v;
                         $tAttr = (string)($c['t'] ?? '');
-                        if ($tAttr === 's') {
-                            $val = $sharedStrings[(int)$rawV] ?? $rawV;
-                        } else {
-                            $val = $rawV;
-                        }
+                        $val = ($tAttr === 's') ? trim($sharedStrings[(int)$rawV] ?? $rawV) : trim($rawV);
                     }
-                    $rows[$rNum][$colLetter] = trim($val);
+                    if ($val !== '') {
+                        $rowArr[$colLetter] = $val;
+                    }
+                }
+                if (!empty($rowArr)) {
+                    $rows[$rNum] = $rowArr;
                 }
             }
+            unset($xml, $sheetXmlContent, $sharedStrings);
             ksort($rows);
 
             if (empty($rows)) {

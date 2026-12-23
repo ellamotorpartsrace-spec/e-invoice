@@ -41,17 +41,20 @@ INSERT INTO `einv_settings` (`setting_key`, `setting_value`) VALUES
 ('invoice_prefix_lazada', 'SI-LAZ-2026-'),
 ('invoice_prefix_tiktok', 'SI-TT-2026-'),
 ('permit_no', 'CAS-POS-2026-00001'),
+('pti_no', ''),
 ('atp_no', '3AU00000000000'),
 ('approved_series', 'SI-SHP-2026-00001 - SI-SHP-2026-99999'),
+('seller_type', '0'),
 ('eis_enabled', '0'),
 ('eis_env', 'sandbox'),
+('eis_prod_public_key', ''),
 ('eis_client_id', ''),
 ('eis_client_secret', ''),
 ('eis_api_key', ''),
 ('eis_cert_serial', '')
 ON DUPLICATE KEY UPDATE `setting_value` = VALUES(`setting_value`);
 
--- 3. Invoices Table (Sequential BIR Sales Invoices)
+-- 3. Invoices Table (Sequential Sales Invoices)
 CREATE TABLE IF NOT EXISTS `einv_invoices` (
     `id` INT AUTO_INCREMENT PRIMARY KEY,
     `invoice_number` VARCHAR(50) NOT NULL UNIQUE,
@@ -61,6 +64,8 @@ CREATE TABLE IF NOT EXISTS `einv_invoices` (
     `buyer_tin` VARCHAR(50) DEFAULT '000-000-000-00000',
     `buyer_address` TEXT,
     `invoice_type` VARCHAR(50) DEFAULT 'Personal',
+    `doc_type` VARCHAR(10) DEFAULT '01',
+    `trans_class` VARCHAR(10) DEFAULT '01',
     `order_date` DATETIME NULL,
     `issue_date` DATE NOT NULL,
     `gross_items_total` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
@@ -71,11 +76,20 @@ CREATE TABLE IF NOT EXISTS `einv_invoices` (
     `vat_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
     `vat_exempt_sales` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
     `zero_rated_sales` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `withhold_income` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `withhold_bus_vat` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `withhold_bus_pt` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
     `items_json` LONGTEXT NOT NULL,
     `pdf_filename` VARCHAR(255) NULL,
     `status` ENUM('generated', 'cancelled') DEFAULT 'generated',
-    `eis_status` ENUM('pending', 'transmitted', 'failed', 'exempt') DEFAULT 'pending',
+    `eis_status` ENUM('pending', 'transmitted', 'verified', 'failed', 'exempt') DEFAULT 'pending',
+    `eis_unique_id` VARCHAR(64) NULL,
+    `eis_submit_id` VARCHAR(64) NULL,
+    `eis_ack_id` VARCHAR(100) NULL,
     `eis_ack_code` VARCHAR(100) NULL,
+    `eis_result_code` VARCHAR(32) NULL,
+    `eis_error_desc` TEXT NULL,
+    `eis_response_dtm` DATETIME NULL,
     `eis_transmitted_at` DATETIME NULL,
     `eis_hash` VARCHAR(255) NULL,
     `created_by` VARCHAR(100) NULL,
@@ -84,7 +98,8 @@ CREATE TABLE IF NOT EXISTS `einv_invoices` (
     INDEX `idx_order_sn` (`order_sn`),
     INDEX `idx_invoice_number` (`invoice_number`),
     INDEX `idx_issue_date` (`issue_date`),
-    INDEX `idx_eis_status` (`eis_status`)
+    INDEX `idx_eis_status` (`eis_status`),
+    INDEX `idx_eis_submit_id` (`eis_submit_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET FOREIGN_KEY_CHECKS = 1;
